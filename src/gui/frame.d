@@ -13,6 +13,7 @@ module gui.frame;
 import basics.alleg5;
 import graphic.color;
 import gui;
+static import gui.theme;
 
 class Frame : Element {
 public:
@@ -28,7 +29,7 @@ protected:
     override void undrawSelf()
     {
         alias th = gui.thicks;
-        al_draw_filled_rectangle(xs - th, ys - th,
-            xs + xls + th, ys + yls + th, undrawColor);
+        gui.theme.undrawRect(xs - th, ys - th,
+            xls + 2 * th, yls + 2 * th, undrawColor);
     }
 }

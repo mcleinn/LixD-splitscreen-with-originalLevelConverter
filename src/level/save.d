@@ -35,6 +35,8 @@ do {
     if (l.md.nameGerman.length > 0)
         file.writeln(IoLine.Dollar(glo.levelNameGerman, l.md.nameGerman));
     file.writeln(IoLine.Dollar(glo.levelNameEnglish, l.md.nameEnglish));
+    if (l.music.length > 0)
+        file.writeln(IoLine.Dollar(glo.levelMusic, l.music));
     file.writeln();
 
     file.writeln(IoLine.Hash(glo.levelIntendedNumberOfPlayers,
@@ -96,6 +98,29 @@ do {
 }
 
 
+
+// The optional $MUSIC line survives saving and loading, e.g., in the editor.
+unittest {
+    import std.array : join;
+    Level roundTrip(Level src)
+    {
+        auto f = std.stdio.File.tmpfile();
+        saveToFile(src, f);
+        f.flush();
+        f.rewind();
+        ubyte[] bytes = f.byChunk(4096).join;
+        return new Level(cast (immutable(void)[]) bytes.idup);
+    }
+    Level a = new Level();
+    a.md.nameEnglish = "Music test";
+    a.music = "orig-lemmings/cancan";
+    Level b = roundTrip(a);
+    assert (b.music == "orig-lemmings/cancan", b.music);
+    assert (b == a);
+    a.music = "";
+    assert (b != a);
+    assert (roundTrip(a).music == "");
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 private: ///////////////////////////////////////////////////////////// :private

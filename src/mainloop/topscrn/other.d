@@ -25,6 +25,8 @@ import menu.rep4lev;
 import menu.mainmenu;
 import net.client.richcli;
 
+static import gui.theme;
+
 private T crashInsteadOfReturningAny(T)()
 {
     assert (false, "Illegal code path, we won't return a " ~ T.stringof);
@@ -220,12 +222,14 @@ public:
     {
         _editor = new Editor();
         super(_editor);
+        gui.theme.allowMenuLook(false);
     }
 
     this(Filename fn)
     {
         _editor = new Editor(fn);
         super(_editor);
+        gui.theme.allowMenuLook(false);
     }
 
     bool done() const pure nothrow @safe @nogc
@@ -235,6 +239,7 @@ public:
 
     TopLevelScreen nextTopLevelScreen()
     {
+        gui.theme.allowMenuLook(true);
         return new BrowserSingleScreen();
     }
 
@@ -266,6 +271,9 @@ public:
     TopLevelScreen nextTopLevelScreen()
     {
         changeResolutionBasedOnUserFileAlone();
+        if (_opmen.themeChanged) {
+            gui.theme.applyChosenTheme();
+        }
         return new MainMenuScreen();
     }
 }

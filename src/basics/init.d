@@ -10,6 +10,7 @@ import file.option;
 import file.language;
 import file.filename;
 import file.trophy;
+static import file.theme;
 import gui.context;
 import graphic.color;
 import graphic.internal;
@@ -35,6 +36,17 @@ void initialize(in Cmdargs cmdargs)
         file.filename.initialize(); // The virtual filesystem. For logging.
         file.log.initialize(); // Even without init, you may call log methods.
 
+        if (cmdargs.mode == Runmode.INTERACTIVE && cmdargs.theme !is null) {
+            file.theme.forceThemeForThisSession(cmdargs.theme);
+        }
+        if (cmdargs.mode == Runmode.INTERACTIVE && cmdargs.musicProbe) {
+            static import hardware.music;
+            hardware.music.enableProbe();
+        }
+        if (cmdargs.mode == Runmode.INTERACTIVE && cmdargs.mouseLog) {
+            static import hardware.mouse;
+            hardware.mouse.enableMouseLog();
+        }
         initializeEverythingExceptLogfileAndDisplay(cmdargs.mode);
         if (cmdargs.mode == Runmode.INTERACTIVE && cmdargs.multiMouse) {
             import std.algorithm : clamp;
@@ -93,6 +105,10 @@ private void initializeEverythingExceptLogfileAndDisplay(in Runmode mode)
     // We need the language (at least English) in every runmode:
     // Verifier explains results, image export prints lixes and spawn interval.
     loadUserLanguageAndIfNotExistSetUserOptionToEnglish();
+    if (ia) {
+        // Before the colors: A menu theme may choose the GUI colors.
+        file.theme.activateChosenTheme();
+    }
 
     al_init_image_addon();
     al_init_font_addon();

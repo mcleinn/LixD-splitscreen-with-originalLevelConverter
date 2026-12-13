@@ -12,7 +12,7 @@ module hardware.mouse;
  * calc() leaves player 0 selected.
  */
 
-import std.algorithm : max, min;
+import std.algorithm : clamp, max, min;
 import std.math; // abs
 
 import basics.alleg5;
@@ -143,15 +143,15 @@ void stopMultiMouse()
     drainAllegroMouseEvents();
     if (theA5display) {
         // As after initialize(): We're the foreground window, thus trap.
-        // The system cursor goes to the center, where handleTrappedMouse()
-        // expects it and won't warp it again.
+        // The hidden system cursor goes to player 0's cursor, as in
+        // handleTrappedMouse(), not to an unrelated spot.
         _trapMouse = hardware.display.displayActive;
         if (_synthetic) {
             al_show_mouse_cursor(theA5display);
         }
         else if (_trapMouse) {
             al_hide_mouse_cursor(theA5display);
-            al_set_mouse_xy(theA5display, xl / 2, yl / 2);
+            warpSystemCursor(Point(-1, -1), _players[0].own);
         }
         else {
             al_show_mouse_cursor(theA5display);
@@ -430,11 +430,17 @@ void initialize()
             p.freezeRevert = p.own;
             p.areaIsWholeDisplay = true;
         }
+        _lastWarp = Point(xl / 2, yl / 2);
         if (_multi && ! _synthetic) {
             rawMouseInstall(theA5display);
         }
         if (_synthetic) {
             al_show_mouse_cursor(theA5display);
+        }
+        if (_mouseLog) {
+            logf("Mouse log: display %dx%d, flags %x, %s", xl, yl,
+                al_get_display_flags(theA5display),
+                displayDiag(theA5display));
         }
     }
 }
@@ -486,9 +492,6 @@ void calc()
     else if (_multi) {
         handleTrappedMiceInMultiMode();
     }
-    else {
-        handleTrappedMouse();
-    }
 
     foreach (ref p; _players[0 .. _numPlayers]) {
         p.freezeRevert = p.own; // make backup from previous calc()
@@ -501,13 +504,27 @@ void calc()
         if (p.own.x >= r.x + r.xl) p.own.x = r.x + r.xl - 1;
         if (p.own.y >= r.y + r.yl) p.own.y = r.y + r.yl - 1;
     }
+    if (! _multi && ! _synthetic) {
+        // After moving the game pointer: The hidden system cursor follows it.
+        handleTrappedMouse();
+    }
     if (_multi && ! _synthetic) {
         logMultiMouseOncePerSecond();
     }
+    if (_mouseLog) {
+        logMouseTick();
+    }
 }
 
-void freezeMouseX() { _cur.own.x = _cur.freezeRevert.x; }
-void freezeMouseY() { _cur.own.y = _cur.freezeRevert.y; }
+/*
+ * Developer switch --mouse-log: Log every Allegro mouse event, every warp,
+ * and, whenever something changed, the game pointer next to the system
+ * cursor (both in window coordinates) to user/log.txt.
+ */
+void enableMouseLog() { _mouseLog = true; }
+
+void freezeMouseX() { _cur.own.x = _cur.freezeRevert.x; _frozen = true; }
+void freezeMouseY() { _cur.own.y = _cur.freezeRevert.y; _frozen = true; }
 
 package:
 
@@ -581,10 +598,20 @@ void consumeAllegroMouseEvents()
     while (al_get_next_event(_queue, &event)) {
         if (event.mouse.display != theA5display)
             continue;
+        if (_mouseLog) {
+            logMouseEvent(event);
+        }
 
         switch (event.type) {
         case ALLEGRO_EVENT_MOUSE_AXES:
-            if (! isBuggyJump(&event)) {
+            if (! _trapMouse) {
+                // The system cursor is visible over our window, e.g., while
+                // another window is active. Show our cursor at the same spot,
+                // there, a click will trap the mouse.
+                _cur.own = Point(event.mouse.x, event.mouse.y);
+                _cur.mickey = Point(0, 0);
+            }
+            else if (! isBuggyJump(&event)) {
                 _cur.mickey += Point(event.mouse.dx, event.mouse.dy)
                         * opt.mouseSpeed.value;
             }
@@ -617,18 +644,27 @@ void consumeAllegroMouseEvents()
             // Nepster 2016-06: When entering the display, the ingame
             // cursor should jump to where we entered.
             // This would sometimes trigger when the hardware mouse is close
-            // to the window edge, and is reset to window center by
-            // al_set_mouse_xy(), see further down this function calc().
-            // To guard against this, we move the mouse only if hardware
-            // x or y are sufficiently far away from the screen center.
-            if (   abs(event.mouse.x - xl/2) > 5
-                || abs(event.mouse.y - yl/2) > 5) {
+            // to the window edge, and is reset by al_set_mouse_xy(), see
+            // handleTrappedMouse(). To guard against this, we move the mouse
+            // only if hardware x or y are sufficiently far away from where
+            // we have warped the hardware mouse.
+            if (   abs(event.mouse.x - _lastWarp.x) > 5
+                || abs(event.mouse.y - _lastWarp.y) > 5) {
                 _cur.own = Point(event.mouse.x, event.mouse.y);
+                _cur.mickey = Point(0, 0);
             }
             break;
 
         case ALLEGRO_EVENT_MOUSE_LEAVE_DISPLAY:
             _trapMouse = false;
+            // Hand over at the same spot: Our cursor waits at the edge where
+            // the system cursor has left, not where our last event put it.
+            int sx, sy;
+            bool drawn;
+            if (systemCursorInWindow(theA5display, sx, sy, drawn)) {
+                _cur.own = Point(clamp(sx, 0, xl - 1), clamp(sy, 0, yl - 1));
+                _cur.mickey = Point(0, 0);
+            }
             break;
 
         default:
@@ -651,24 +687,110 @@ do {
 
 void handleTrappedMouse()
 {
+    immutable bool holdScrolling = _frozen;
+    _frozen = false;
     if (! _trapMouse) {
         al_show_mouse_cursor(theA5display);
         return;
     }
-    bool isCloseToEdge(in int pos, in int length)
-    {
-        return ! opt.fastMovementFreesMouse.value
-            ? pos != length/2 // hard to leave
-            : pos * 16 < length || pos * 16 >= length * 15; // easy to leave
-    }
     al_hide_mouse_cursor(theA5display);
     ALLEGRO_MOUSE_STATE state;
     al_get_mouse_state(&state);
-    if (   isCloseToEdge(al_get_mouse_state_axis(&state, 0), xl)
-        || isCloseToEdge(al_get_mouse_state_axis(&state, 1), yl)
-    ) {
-        al_set_mouse_xy(theA5display, xl/2, yl/2);
+    immutable sys = Point(al_get_mouse_state_axis(&state, 0),
+                          al_get_mouse_state_axis(&state, 1));
+    immutable center = Point(xl/2, yl/2);
+
+    if (! opt.fastMovementFreesMouse.value) {
+        // Hard to leave: Keep the hidden system cursor at the center.
+        if (sys != center)
+            warpSystemCursor(sys, center);
+        return;
     }
+    // Easy to leave. The hidden system cursor stays where our cursor is,
+    // thus it leaves the window where our cursor touches the edge. We warp
+    // it back only from the outer 16ths of the window, therefore a slow push
+    // against the edge stays trapped for edge scrolling, and only a fast
+    // movement leaves the window.
+    bool isCloseToEdge(in int pos, in int length)
+    {
+        return pos * 16 < length || pos * 16 >= length * 15;
+    }
+    immutable bool nearEdge = isCloseToEdge(sys.x, xl)
+        || isCloseToEdge(sys.y, yl);
+    if (holdScrolling) {
+        // Our cursor is frozen while the map scrolls; the movement is
+        // unbounded. Keep the system cursor near the center, far from edges.
+        if (nearEdge || abs(sys.x - center.x) > xl/4
+                     || abs(sys.y - center.y) > yl/4)
+            warpSystemCursor(sys, center);
+        return;
+    }
+    immutable target = Point(
+        clamp(_cur.own.x, (xl + 15) / 16, xl * 15 / 16 - 1),
+        clamp(_cur.own.y, (yl + 15) / 16, yl * 15 / 16 - 1));
+    // Tolerate tiny differences: Each warp races with the movement that
+    // Windows hasn't yet sent to Allegro. With mouse speed 20, both cursors
+    // move alike and we rarely warp at all.
+    enum tolerance = 3;
+    if (nearEdge || abs(sys.x - target.x) > tolerance
+                 || abs(sys.y - target.y) > tolerance)
+        warpSystemCursor(sys, target);
+}
+
+void warpSystemCursor(in Point from, in Point to)
+{
+    if (_mouseLog) {
+        logf("Mouse log: warp system cursor %d/%d -> %d/%d, game pointer"
+            ~ " %d/%d", from.x, from.y, to.x, to.y, _cur.own.x, _cur.own.y);
+    }
+    _lastWarp = to;
+    al_set_mouse_xy(theA5display, to.x, to.y);
+}
+
+Point _lastWarp; // see the ENTER_DISPLAY event
+bool _frozen; // freezeMouseX/Y since the previous calc(), i.e., hold-scrolling
+bool _mouseLog = false;
+Point _loggedOwn, _loggedSys;
+bool _loggedTrap, _loggedDrawn;
+
+void logMouseEvent(in ref ALLEGRO_EVENT event)
+{
+    immutable string name
+        = event.type == ALLEGRO_EVENT_MOUSE_AXES ? "axes"
+        : event.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN ? "button down"
+        : event.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP ? "button up"
+        : event.type == ALLEGRO_EVENT_MOUSE_WARPED ? "warped"
+        : event.type == ALLEGRO_EVENT_MOUSE_ENTER_DISPLAY ? "ENTER"
+        : event.type == ALLEGRO_EVENT_MOUSE_LEAVE_DISPLAY ? "LEAVE" : "other";
+    immutable buggy = (event.type == ALLEGRO_EVENT_MOUSE_AXES
+        || event.type == ALLEGRO_EVENT_MOUSE_WARPED) && isBuggyJump(&event);
+    logf("Mouse log: event %s at %d/%d, d %d/%d%s", name,
+        event.mouse.x, event.mouse.y, event.mouse.dx, event.mouse.dy,
+        buggy ? ", DISCARDED as buggy jump" : "");
+}
+
+void logMouseTick()
+{
+    int sx, sy;
+    bool drawn;
+    systemCursorInWindow(theA5display, sx, sy, drawn);
+    immutable sys = Point(sx, sy);
+    if (sys == _loggedSys && _cur.own == _loggedOwn
+        && _trapMouse == _loggedTrap && drawn == _loggedDrawn)
+        return;
+    _loggedSys = sys;
+    _loggedOwn = _cur.own;
+    _loggedTrap = _trapMouse;
+    _loggedDrawn = drawn;
+    immutable insideX = sx >= 0 && sx < xl;
+    immutable insideY = sy >= 0 && sy < yl;
+    logf("Mouse log: tick %d: game pointer %d/%d, system cursor %d/%d (%s,"
+        ~ " %s), distance %d/%d, trapped %s, active %s", timerTicks,
+        _cur.own.x, _cur.own.y, sx, sy,
+        insideX && insideY ? "inside" : "OUTSIDE",
+        drawn ? "VISIBLE" : "hidden",
+        sx - _cur.own.x, sy - _cur.own.y,
+        _trapMouse, hardware.display.displayActive);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

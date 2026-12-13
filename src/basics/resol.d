@@ -10,6 +10,7 @@ import file.option; // don't always change resolution if already OK
 import graphic.internal;
 import gui.context;
 import gui.root;
+static import gui.theme;
 import hardware.display;
 import hardware.mouse;
 import hardware.mousecur;
@@ -25,6 +26,7 @@ void changeResolutionBasedOnCmdargsThenUserFile(const(Cmdargs) cmdargs)
     physics.physdraw.deinitialize();
     graphic.internal.deinitialize();
     gui.root.deinitialize();
+    gui.theme.deinitialize();
     gui.context.deinitialize();
 
     hardware.display.setScreenMode(cmdargs);

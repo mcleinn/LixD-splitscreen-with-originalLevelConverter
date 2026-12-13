@@ -122,6 +122,7 @@ UserOption!int editorCopiedTilesOffest;
 UserOption!int guiColorRed;
 UserOption!int guiColorGreen;
 UserOption!int guiColorBlue;
+UserOption!string menuTheme; // Folder in local/themes/, "" = built-in look
 
 UserOptionFilename singleLastLevel;
 UserOptionFilename networkLastLevel;
@@ -320,6 +321,8 @@ do {
     guiColorRed = newOpt("guiColorRed", Lang.optionGuiColorRed, 0x60);
     guiColorGreen = newOpt("guiColorGreen", Lang.optionGuiColorGreen, 0x80);
     guiColorBlue = newOpt("guiColorBlue", Lang.optionGuiColorBlue, 0xB0);
+    menuTheme = newOpt("menuTheme", Lang.optionMenuTheme, "");
+    menuTheme.omitWhenDefault = true;
 
     singleLastLevel = newOpt("singleLastLevel", fileSingleplayerFirstLevel);
     networkLastLevel = newOpt("networkLastLevel", dirLevelsNetwork);

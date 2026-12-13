@@ -38,6 +38,8 @@ private:
     // and to check user name to not be empty
     NumPick guiRed, guiGreen, guiBlue;
     Texttype _userName;
+    ThemeOption _theme;
+    bool _themeChanged;
 
     KeyDuplicationWatcher waGame;
     KeyDuplicationWatcher waEdit;
@@ -48,6 +50,12 @@ private:
 public bool gotoMainMenu() const pure nothrow @safe @nogc
 {
     return _gotoMainMenu;
+}
+
+// After OK: The caller should apply the new theme, see gui.theme.
+public bool themeChanged() const pure nothrow @safe @nogc
+{
+    return _themeChanged;
 }
 
 public this()
@@ -166,6 +174,7 @@ void showGroup(in OptionGroup gr)
 
 void saveEverything()
 {
+    _themeChanged = _theme.changed;
     foreach (enumVal, group; groups)
         group.each!(option => option.saveValue);
     saveUserOptions();
@@ -245,6 +254,9 @@ void populateGraphics()
         fac.factory!ResolutionOption(screenHardwareFullscreenX,
             screenHardwareFullscreenY),
     ];
+    fac.y += 20;
+    grp ~= fac.factory!ThemeOption();
+    _theme = cast (ThemeOption) grp[$-1];
 }
 
 void populateControls()

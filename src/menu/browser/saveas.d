@@ -94,7 +94,17 @@ private:
         }
         Filename maybe = new VfsFilename(currentDir.rootless
                          ~ _texttype.text.strip ~ filenameExtLevel);
-        if (! maybe.fileExists)
+        if (isHiddenByOverlay(maybe)) {
+            // We would write to the normal tree, behind the file in local/.
+            MsgBox box = new MsgBox(Lang.saveBrowserTitle.transl);
+            box.addMsg(Lang.saveBoxInLocalOverlay.transl);
+            box.addMsg("%s %s".format(Lang.saveBoxFileName.transl,
+                                      maybe.rootless));
+            box.addButton(Lang.commonOk.transl, _saveAsTexttype.hotkey,
+                () { _texttype.on = true; });
+            addFocus(box);
+        }
+        else if (! maybe.fileExists)
             _chosenFile = maybe;
         else {
             MsgBox box = new MsgBox(Lang.saveBoxOverwriteTitle.transl);

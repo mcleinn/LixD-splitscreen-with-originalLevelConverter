@@ -85,6 +85,10 @@ private void load_from_vector(Level level, in IoLine[] lines) { with (level)
         ) {
             level.md.parse(line);
         }
+        else if (text1 == glo.levelMusic) {
+            static import std.string;
+            level.music = std.string.strip(text2);
+        }
         else if (text1 == glo.levelBeginGroup) {
             groupElements = [];
             groupName = text2;

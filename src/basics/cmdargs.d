@@ -34,8 +34,10 @@ private void writeHelp()
         "-w                     run windowed at 640x480\n",
         "--resol=800x600        run windowed at the given resolution\n",
         "--fullscreen           use software fullscreen mode (good Alt+Tab)\n",
+        "--monitor=2            open on this monitor, or --monitor=largest\n",
         "--hardfull=1600x900    use hardware fullscreen at given resolution\n",
         "--multimouse[=150,80]  experimental: 2 mice, 2 cursors (Windows only)\n",
+        "--theme=name           menu theme from local/themes/name/, not saved\n",
         "--image level.txt      export all given levels as images\n",
         "--verify replay.txt    verify all given replays for solvability\n",
         "--verify replaydir     verify all replays in all given directories\n",
@@ -62,11 +64,17 @@ public:
 
     int  wantResolutionX;
     int  wantResolutionY;
+    int  wantMonitor; // 0: don't care, n > 0: n-th monitor, -1: largest
 
     bool  multiMouse; // experimental, Windows only, see doc/cmdargs.txt
     int[] multiMouseSpeedPercents; // may be shorter than the player count
     // Developer-only, "" = off, else the scenario, see doc/cmdargs.txt
     string splitScreenSelfTest;
+    // null = theme from the user file, "" = built-in look, else a folder
+    // name in local/themes/. See doc/formats/theme.txt.
+    string theme;
+    bool musicProbe; // developer-only: measure the music, mute the speakers
+    bool mouseLog; // developer-only: log the mouse, see doc/cmdargs.txt
 
     private string[] badSwitches;
     Filename[] fileArgs;
@@ -95,6 +103,8 @@ public:
             else
                 fileArgs ~= new ArgumentFilename(arg);
         }
+        // E.g., local/levels/a.txt becomes levels/a.txt for the replay.
+        fileArgs = fileArgs.map!preferVfsForArgument.array;
     }
 
     @property Runmode mode() const
@@ -184,6 +194,7 @@ private:
         immutable hardf = "--hardfull=";
         immutable multi = "--multimouse=";
         immutable split = "--splitscreen-selftest";
+        immutable themeArg = "--theme=";
 
         if (arg == "--version") {
             versionAndExit = true;
@@ -230,6 +241,31 @@ private:
             && [ "play", "end", "flow" ].canFind(arg[split.length + 1 .. $])
         ) {
             splitScreenSelfTest = arg[split.length + 1 .. $];
+        }
+        else if (arg == "--monitor=largest") {
+            wantMonitor = -1;
+        }
+        else if (arg.startsWith("--monitor=")) {
+            try {
+                wantMonitor = arg["--monitor=".length .. $].to!int;
+            }
+            catch (Exception) {
+                wantMonitor = 0;
+            }
+            if (wantMonitor < 1)
+                badSwitches ~= arg;
+        }
+        else if (arg == "--music-probe") {
+            musicProbe = true;
+        }
+        else if (arg == "--mouse-log") {
+            mouseLog = true;
+        }
+        else if (arg.startsWith(themeArg)) {
+            theme = arg[themeArg.length .. $].idup;
+            if (theme is null) {
+                theme = ""; // --theme= forces the built-in look
+            }
         }
         else if (arg == "--multimouse") {
             multiMouse = true;

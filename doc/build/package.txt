@@ -75,6 +75,33 @@ Lix will write data and configurations to to `${HOME}/.local/share/lix/'.
 The environment variable XDG_DATA_HOME can override this directory;
 then Lix will read and write from `${XDG_DATA_HOME}/lix/'.
 
+Local overlay: If the read-write dir has a subdirectory `local/', then Lix
+looks into `local/data/', `local/images/', `local/levels/', and `local/music/'
+first, as if these were Lix's own `data/', `images/', `levels/', `music/'.
+For a self-contained Lix, that's `local/' in Lix's directory; for an XDG
+build, it's `${XDG_DATA_HOME}/lix/local/'. Use it for content that must stay
+on your computer, e.g., levels and tiles converted from games that you own.
+
+*   A file in `local/' wins over the file with the same path in Lix's tree,
+    e.g., `local/data/sound/hatch.ogg' replaces Lix's `data/sound/hatch.ogg',
+    and `local/levels/single/_order.X.txt' replaces the order file there.
+    All other files of Lix stay visible.
+*   Directory listings (level browsers, tile browser, music) show the union
+    of both trees. A directory that exists only in `local/' appears, too.
+*   Names don't depend on the location: `local/levels/a/b.txt' is the
+    level `levels/a/b.txt' in replays, trophies, and options, and a level
+    finds the tile `x/y' in `local/images/x/y.png' or in `images/x/y.png'.
+*   Lix never writes into `local/' and never creates it. Saved levels,
+    replays, options, trophies, logs, and exports go where they always go.
+    The editor won't save a level under a name that a file in `local/'
+    occupies, because `local/' would hide that save; it asks for another
+    name instead. Deleting a file that is in `local/' from a browser has
+    no effect. Edit or delete files in `local/' yourself.
+*   `local/data/user/' is ignored. `local/themes/' holds menu themes,
+    see `doc/formats/theme.txt'; it's not part of the overlay.
+*   Lix checks for `local/' at startup. Without `local/', Lix behaves exactly
+    as if the overlay didn't exist.
+
 Read the entire `src/file/filename/fhs.d' if you would like to know all
 details, and ask questions on github or in IRC. Contact details are in the
 readme file in the project's root dir.
@@ -123,6 +150,7 @@ You should probable delete these before packaging the game:
 *   replays/                          -- auto-saved game replays
 *   export/                           -- exported level pics, screenshots
 *   user/                             -- user options, trophies, logs
+*   local/                            -- the user's local overlay and themes
 
 
 

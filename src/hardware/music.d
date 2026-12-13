@@ -16,6 +16,7 @@ import glo = basics.globals;
 import file.filename;
 import file.io;
 import file.log;
+import file.theme;
 import opt = file.option.allopts;
 import hardware.sound;
 
@@ -32,7 +33,9 @@ Music theMusicFor(in Filename fn) nothrow @safe @nogc
 
 Music theMenuMusic() nothrow @safe @nogc
 {
-    return theMusicFor(glo.fileMusicMenu);
+    // A menu theme may bring its own menu music, see doc/formats/theme.txt.
+    return theMusicFor(activeTheme && activeTheme.menuMusic
+        ? activeTheme.menuMusic : glo.fileMusicMenu);
 }
 
 Music someRandomMusic()
@@ -61,6 +64,54 @@ void stopMusic()
 }
 
 bool isMusicPlaying() { return _music !is null; }
+
+/*
+ * Developer-only, --music-probe (doc/cmdargs.txt): music plays into a mixer of
+ * its own whose output is measured; the default mixer gets gain 0, so nothing
+ * reaches the speakers. probeLog() writes the measurement to the log once per
+ * second while music plays. Call enableProbe() before audio is initialized.
+ */
+void enableProbe() { _probeWanted = true; }
+
+void probeLog()
+{
+    if (! _probeWanted || ! tryInitialize()) {
+        return;
+    }
+    if (! _probeMixer) {
+        ALLEGRO_MIXER* master = al_get_default_mixer();
+        _probeMixer = al_create_mixer(al_get_mixer_frequency(master),
+            ALLEGRO_AUDIO_DEPTH.ALLEGRO_AUDIO_DEPTH_FLOAT32,
+            ALLEGRO_CHANNEL_CONF.ALLEGRO_CHANNEL_CONF_2);
+        if (! _probeMixer || ! al_attach_mixer_to_mixer(_probeMixer, master)
+            || ! al_set_mixer_postprocess_callback(_probeMixer, &probeCallback,
+                null)
+        ) {
+            log("Music probe: can't create the measuring mixer");
+            _probeWanted = false;
+            return;
+        }
+        al_set_mixer_gain(master, 0f);
+        log("Music probe: on, speakers muted");
+        if (_music) {
+            al_detach_audio_stream(_music);
+            al_attach_audio_stream_to_mixer(_music, _probeMixer);
+        }
+    }
+    immutable frames = atomicLoad(_probeFrames);
+    if (frames < al_get_mixer_frequency(_probeMixer)) {
+        return;
+    }
+    import std.math : sqrt;
+    logf("Music probe: `%s', gain %d dB, %.2f s since start: peak %.4f,"
+        ~ " rms %.4f", _current ? _current.rootless : "(none)",
+        _currentDbfs, atomicLoad(_probeTotal) * 1.0
+        / al_get_mixer_frequency(_probeMixer), atomicLoad(_probePeak),
+        sqrt(atomicLoad(_probeSumSq) / (2.0 * frames)));
+    atomicStore(_probeFrames, 0L);
+    atomicStore(_probePeak, 0.0);
+    atomicStore(_probeSumSq, 0.0);
+}
 void deinitialize() { stopMusic(); }
 
 
@@ -72,6 +123,29 @@ private: /////////////////////////////////////////////////////////////: private
 
 
 ALLEGRO_AUDIO_STREAM *_music = null; // Null if and only if ! _playing.atAll.
+
+import core.atomic;
+bool _probeWanted;
+ALLEGRO_MIXER* _probeMixer; // null unless --music-probe
+shared long _probeFrames; // frames measured since the last probeLog
+shared long _probeTotal; // frames measured since the music started
+shared double _probePeak = 0;
+shared double _probeSumSq = 0;
+
+extern (C) void probeCallback(void* buf, uint samples, void*) nothrow @nogc
+{
+    const f = cast(float*) buf;
+    double pk = atomicLoad(_probePeak), ss = 0;
+    foreach (i; 0 .. 2 * samples) {
+        immutable a = f[i] < 0 ? -f[i] : f[i];
+        if (a > pk) pk = a;
+        ss += f[i] * f[i];
+    }
+    atomicStore(_probePeak, pk);
+    atomicOp!"+="(_probeSumSq, ss);
+    atomicOp!"+="(_probeFrames, cast(long) samples);
+    atomicOp!"+="(_probeTotal, cast(long) samples);
+}
 MutFilename _current; // Null if _music is null.
 int _currentDbfs;
 
@@ -96,20 +170,43 @@ Filename thisOrRandomIfIsIsBad(in Filename sug)
     if (sug is null) {
         return someRandomFilenameFromTheMusicDir();
     }
+    if (sug.extension.length && sug.fileExists) {
+        return sug; // E.g., a theme's menu music outside the music dir
+    }
     /*
      * Re-find (sug) in a full-tree search.
      * Reason: (sug) might be extensionless, e.g., the menu music constant
      * or a music hint from a level. Output here: Always an extensionful fn.
      */
+    import std.array : array;
     auto files = glo.dirDataMusic.findTree()
-        .filter!(fn => fn.rootlessNoExt == sug.rootlessNoExt);
-    return files.empty ? someRandomFilenameFromTheMusicDir() : files.front;
+        .filter!(fn => fn.rootlessNoExt == sug.rootlessNoExt).array;
+    if (files.empty) {
+        return someRandomFilenameFromTheMusicDir();
+    }
+    // Several files of that name, e.g., tim1.ogg and tim1.it: Choose by
+    // extensionRank, then alphabetically. See doc/formats/level.txt, $MUSIC.
+    return files.sort!((a, b) => extensionRank(a) < extensionRank(b),
+        SwapStrategy.stable).front;
+}
+
+// Recordings before modules. Unknown extensions last.
+int extensionRank(in Filename fn)
+{
+    import std.uni : toLower;
+    enum order = [".ogg", ".opus", ".flac", ".wav", ".mp3",
+                  ".it", ".xm", ".s3m", ".mod"];
+    immutable i = order.countUntil(fn.extension.toLower);
+    return i < 0 ? cast (int) order.length : cast (int) i;
 }
 
 bool isGoodRandomChoice(in Filename next)
 {
     if (next is null || next.rootlessNoExt == glo.fileMusicMenu.rootlessNoExt){
         return false;
+    }
+    if (next.extension == ".txt") {
+        return false; // A readme in the music dir, no music
     }
     return _current is null || next.rootlessNoExt != _current.rootlessNoExt;
 }
@@ -141,11 +238,14 @@ void playFromBeginning(in Filename next)
         _current = next;
         al_set_audio_stream_playmode(_music,
             ALLEGRO_PLAYMODE.ALLEGRO_PLAYMODE_LOOP);
-        al_attach_audio_stream_to_mixer(_music, al_get_default_mixer());
+        al_attach_audio_stream_to_mixer(_music, _probeMixer
+            ? _probeMixer : al_get_default_mixer());
+        logf("Music: playing `%s'.", next.rootless);
+        atomicStore(_probeTotal, 0L);
     }
     else {
         _current = null;
-        logfMusicOnce("Unplayable music `%s'.", _current);
+        logfMusicOnce("Unplayable music `%s'.", next);
         logAllegroSupportsFormat();
     }
 }

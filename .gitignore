@@ -22,6 +22,10 @@
 /music/
 /user/
 
+# local content, e.g., menu themes in local/themes/. Never commit what you
+# converted from games that you own, see doc/formats/theme.txt.
+/local/
+
 /levels/editor-emergency-save.txt
 
 # exclude replays -- D Lix is smart enough to generate the directory

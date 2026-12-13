@@ -49,6 +49,29 @@ Lix recognizes the following lines for general properties of levels.
         If you retitle a level, trophies and replays will be disassociated; you
         can manually edit the replays/trophies to match the new title.
 
+    $MUSIC <name>
+
+        Optional. Music to play in this level, as a path relative to the
+        music directory, with forward slashes and without file extension.
+        Example: $MUSIC orig-lemmings/cancan
+
+        When the first lix spawns, Lix plays music/<name> with any extension
+        that Lix can play, e.g., music/orig-lemmings/cancan.ogg. The local
+        overlay (doc/build/package.txt) counts: local/music/<name>.ogg works.
+        If several files have that name, Lix prefers, in this order:
+        .ogg, .opus, .flac, .wav, .mp3, .it, .xm, .s3m, .mod, then other
+        extensions. Thus a recording overrides a module of the same name.
+        If no such file exists, if the name leaves the music directory
+        (contains "..", "\", ":" or starts with "/"), or if the file doesn't
+        play, Lix plays a random music as it does for levels without $MUSIC.
+        The same applies in network games, local battles and replays.
+
+        The editor keeps the line when it saves the level, but has no
+        control to change it. Lix versions before $MUSIC ignore the line:
+        they play random music, and their editor drops the line on saving.
+        Replays that include the level carry the line along; it doesn't
+        affect physics.
+
     #INTENDED_NUMBER_OF_PLAYERS <number>
 
         Number of players. Put 1 for singleplayer. Put one of 2, 3, ..., 8

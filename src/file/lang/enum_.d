@@ -210,6 +210,7 @@ enum Lang {
     saveBoxOverwriteTitle,
     saveBoxOverwriteQuestion,
     saveBoxOverwrite,
+    saveBoxInLocalOverlay,
 
     saveBoxTitleDelete,
     saveBoxTitleSave,
@@ -333,6 +334,8 @@ enum Lang {
     optionGuiColorRed,
     optionGuiColorGreen,
     optionGuiColorBlue,
+    optionMenuTheme,
+    optionMenuThemeBuiltIn,
     optionSoundEnabled,
     optionMusicEnabled,
     optionSoundDecibels,

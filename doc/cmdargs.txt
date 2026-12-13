@@ -28,8 +28,15 @@ Extra switches for interactive mode:
     --resol=800x600         run windowed at given resolution
     --fullscreen            use software fullscreen (good Alt+Tab)
     --hardfull=1600x900     use hardware fullscreen at given resolution
+    --monitor=2             open on the 2nd monitor in Allegro's order, which
+                            need not be the operating system's numbering;
+                            the log lists the monitors with their sizes
+    --monitor=largest       open on the monitor with the most pixels
     --multimouse            experimental: one cursor per mouse, Windows only
     --multimouse=150,80     same, with speed percent per player
+    --theme=name            menu theme local/themes/name/ for this session,
+                            see doc/formats/theme.txt; --theme= forces
+                            the built-in look
 
 These start Lix as a pure command-line tool, they don't create a window:
 
@@ -54,6 +61,11 @@ lix level.txt
 
 Start in interactive mode, bypass the main menu and singleplayer browser,
 and immediately play the given level.
+
+For a level in the local overlay (see doc/build/package.txt, section 3),
+both local/levels/dir/a.txt and the game-relative name levels/dir/a.txt work
+when you run Lix from its directory. Either way, the replay records the
+level as dir/a.txt, as if the level were in levels/.
 
 lix replay.txt
 --------------
@@ -198,10 +210,50 @@ to user/log.txt, and saves screenshots as export/splitselftest-*.png.
     --splitscreen-selftest=flow  without --multimouse and without a level:
                                  main menu, Local Battle, browser, claim
                                  screen with synthetic devices, two games,
-                                 outcome screens, back to the main menu.
+                                 outcome screens, back to the main menu,
+                                 options menu. If local/themes/ has menu
+                                 themes, it switches the theme in the
+                                 options menu and checks the main menu.
                                  This test saves the claimed synthetic
                                  devices into user/options.sdl; back up
                                  that file before, restore it after.
 
 Use a multiplayer level for the split screen; a singleplayer level tests
 the ordinary single view.
+
+lix --music-probe
+-----------------
+
+Developer-only. Lix runs as usual, but nothing reaches the speakers: the music
+plays into a mixer of its own whose output Lix measures, and Lix's main mixer
+gets volume 0. Once per second while music plays, Lix writes to user/log.txt
+which music file plays, its gain from the options, and the peak and RMS level
+of the music (1.0 = full scale), e.g.
+
+    Music probe: `music/orig-lemmings/tim1.it', gain -10 dB, 3.00 s since
+    start: peak 0.1600, rms 0.0420
+
+Independent of this switch, Lix logs each music file that it starts
+("Music: playing ...") and names the file if it can't play it.
+
+lix --mouse-log
+---------------
+
+Developer-only. Lix runs as usual and writes to user/log.txt: once at start,
+the display size, the DPI awareness of the process, the window's DPI and
+geometry in screen pixels; then every Allegro mouse event, every warp of the
+system cursor, and, whenever something changed, the game's cursor next to the
+system cursor in window coordinates, whether Windows draws the system cursor,
+and whether Lix has trapped the mouse. Combine it with -w or --resol=...
+to examine how the two cursors relate in a window.
+
+How the single mouse behaves in a window: While Lix traps the mouse, the
+system cursor is hidden. With the option "Fast movement untraps mouse"
+(fastMovementFreesMouse, on by default), the hidden system cursor stays
+where the game's cursor is, except that Lix pushes it back from the outer
+16th of the window and, while you hold-to-scroll, towards the center. When
+a fast movement takes it out of the window, the game's cursor waits at the
+edge where the system cursor has left; when the system cursor comes back,
+or moves over the window while another window is active, the game's cursor
+appears where the system cursor is. Without that option, the hidden system
+cursor stays at the window's center, and you leave Lix with Alt+Tab.

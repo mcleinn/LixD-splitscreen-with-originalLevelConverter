@@ -5,6 +5,7 @@ module gui.window;
 
 import gui;
 import graphic.color;
+static import gui.theme;
 
 class Window : Element {
 private:
@@ -17,8 +18,9 @@ public:
     {
         super(g);
         _labelTitle = new Label(new Geom(0, 0, xlg, titleYlg, From.TOP));
-        _labelTitle.color = color.white;
+        _labelTitle.color = color.guiTitle;
         _labelTitle.text = ti;
+        _labelTitle.useThemeTitleFont = true;
         addChild(_labelTitle);
     }
 
@@ -33,6 +35,9 @@ public:
 protected:
     override void drawSelf()
     {
+        if (gui.theme.drawWindow(xs, ys, xls, yls, _labelTitle.yls)) {
+            return;
+        }
         // the main area
         draw3DButton(xs, ys, xls, yls, color.gui);
         // the title bar

@@ -38,6 +38,12 @@ public:
     LevelMetaData md;
     int intendedNumberOfPlayers;
 
+    /* music: Optional. Name of a music file relative to the music dir,
+     * without extension, e.g., "orig-lemmings/cancan". Empty: random music.
+     * Older Lix versions ignore the level file line $MUSIC.
+     */
+    string music;
+
     Topology topology;
     Alcol bgColor;
 
@@ -196,6 +202,7 @@ public:
             || this.bgColor != rhs.bgColor
             || this.spawnint != rhs.spawnint
             || this.ploder != rhs.ploder
+            || this.music != rhs.music
         ) {
             return false;
         }

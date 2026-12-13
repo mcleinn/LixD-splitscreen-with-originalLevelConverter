@@ -7,6 +7,7 @@ import basics.rect;
 import basics.alleg5;
 import graphic.internal;
 import gui;
+static import gui.theme;
 
 class MenuWithBackground : Window {
 public:
@@ -15,6 +16,10 @@ public:
 protected:
     override void drawSelf()
     {
+        if (gui.theme.drawMenuBackground()) {
+            drawWindowOrThemeLogo();
+            return;
+        }
         auto bg = InternalImage.menuBackground.toCutbit;
         if (bg && bg.valid) {
             immutable bgRect = Rect(0, 0, bg.xl, bg.yl);
@@ -30,6 +35,9 @@ protected:
         }
         super.drawSelf();
     }
+
+    // The theme's background is drawn. Subclasses may skip the window.
+    void drawWindowOrThemeLogo() { super.drawSelf(); }
 }
 
 private:

@@ -7,6 +7,7 @@ public import basics.alleg5 :
 
 import basics.alleg5;
 import opt = file.option.allopts;
+import file.theme : activeTheme, ThemeColor;
 
 public ColorPrivate color;
 
@@ -81,7 +82,8 @@ private class ColorPrivate {
         guiTextDark,
         guiTextOn,
         guiTextHotkeyInCorner,
-        guiTextWarning;
+        guiTextWarning,
+        guiTitle; // window titles
 
     Alcol3D
         gui,
@@ -98,6 +100,12 @@ private:
         _guiColorRed   = _r;
         _guiColorGreen = _g;
         _guiColorBlue  = _b;
+        // A menu theme may replace the user's base color, see file.theme.
+        if (activeTheme && activeTheme.colorBase.isSet) {
+            _guiColorRed   = activeTheme.colorBase.r;
+            _guiColorGreen = activeTheme.colorBase.g;
+            _guiColorBlue  = activeTheme.colorBase.b;
+        }
 
         bad = al_map_rgba_f(0, 0, 0, 0.5f);
         transp = al_map_rgba_f(0, 0, 0, 0);
@@ -146,6 +154,25 @@ private:
         guiTextDark = guiOn.m;
         guiTextHotkeyInCorner = make_sepia(13f / 16f);
         guiTextWarning = al_map_rgb_f(1f, 0.5f, 0.4f);
+        guiTitle = white;
+        if (activeTheme) {
+            overrideWithTheme();
+        }
+    }
+
+    void overrideWithTheme()
+    {
+        void maybe(ref Alcol target, in ThemeColor tc)
+        {
+            if (tc.isSet) {
+                target = makecol(tc.r, tc.g, tc.b);
+            }
+        }
+        maybe(guiText, activeTheme.colorText);
+        maybe(guiTextOn, activeTheme.colorTextOn);
+        maybe(guiTextDark, activeTheme.colorTextDark);
+        maybe(guiSha, activeTheme.colorShadow);
+        maybe(guiTitle, activeTheme.colorTitle);
     }
 
     // light: max is 1.0, min is 0.0

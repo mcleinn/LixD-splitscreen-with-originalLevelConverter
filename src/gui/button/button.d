@@ -21,6 +21,8 @@ import gui;
 import hardware.keyboard;
 import file.key.set;
 import hardware.mouse;
+static import gui.theme;
+static import hardware.sound;
 
 class Button : Element {
 private:
@@ -105,6 +107,12 @@ protected:
                     || _hotkey.wasTappedOrRepeated;
             break;
         }
+        if (_execute && whenToExecute == WhenToExecute.whenMouseRelease
+            && gui.theme.menuLook
+        ) {
+            // Only a theme supplies this sound. Built-in Lix menus are quiet.
+            hardware.sound.playLoud(hardware.sound.Sound.MENU_CLICK);
+        }
         if (_onExecute !is null && _execute)
             _onExecute();
     }
@@ -112,10 +120,16 @@ protected:
     final override void // override drawOntoButton instead
     drawSelf()
     {
-        draw3DButton(xs, ys, xls, yls,
-            _down ? color.guiDown.retro
-            : _on ? color.guiOn.retro
-            : color.gui);
+        if (! gui.theme.drawButton(xs, ys, xls, yls,
+            _down ? gui.theme.ButtonLook.down
+            : _on ? gui.theme.ButtonLook.on
+            : gui.theme.ButtonLook.normal)
+        ) {
+            draw3DButton(xs, ys, xls, yls,
+                _down ? color.guiDown.retro
+                : _on ? color.guiOn.retro
+                : color.gui);
+        }
         drawOntoButton();
         children.each!(ch => ch.draw); // force drawing now, such that...
         drawHotkey();                  // the hotkey is drawn on top

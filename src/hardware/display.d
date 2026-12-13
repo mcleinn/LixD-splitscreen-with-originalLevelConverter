@@ -14,6 +14,7 @@ import std.exception;
 import basics.alleg5;
 import basics.cmdargs;
 import basics.help; // positive mod
+import basics.arch;
 import basics.globals; // nameOfTheGame
 import file.option;
 import file.log;
@@ -29,6 +30,10 @@ private:
     bool _displayActive;
     bool _displayCloseWasClicked;
     long[] _fpsArr;
+    int _monitor; // Allegro adapter that we asked for, 0 if we didn't ask
+    ALLEGRO_MONITOR_INFO _fitTo;
+    int _fitChecksLeft;
+    int _fitMovesLeft;
 
 public:
 
@@ -82,8 +87,17 @@ void setScreenMode(in Cmdargs cmdargs)
     ) {
         deinitialize();
         al_set_new_display_flags(flags | screenTypeToFlags(tryMode.type));
+        _monitor = chooseMonitor(cmdargs);
         theA5display = al_create_display(tryMode.x, tryMode.y);
         if (theA5display) {
+            _fitChecksLeft = 0;
+            if (tryMode.type == ScreenType.softwareFullscreen
+                && al_get_monitor_info(_monitor, &_fitTo)
+            ) {
+                _fitChecksLeft = 600;
+                _fitMovesLeft = 10;
+                fitFullscreenWindow();
+            }
             al_flip_display();
             // don't try further modes on success
             break;
@@ -93,7 +107,8 @@ void setScreenMode(in Cmdargs cmdargs)
         ~ " to run Lix in interactive mode. This is very strange; normally,"
         ~ " at least a window of size 640x480 should have spawned.");
     _displayActive = true;
-    al_set_window_title(theA5display, nameOfTheGame.toStringz);
+    al_set_window_title(theA5display,
+        (nameOfTheGame ~ " " ~ gameVersionForDisplay).toStringz);
     loadIcon();
     queue = al_create_event_queue();
     al_register_event_source(queue, al_get_display_event_source(theA5display));
@@ -120,6 +135,7 @@ void deinitialize()
 
 void calc()
 {
+    fitFullscreenWindow();
     ALLEGRO_EVENT event;
     while (al_get_next_event(queue, &event))
     {
@@ -146,6 +162,66 @@ void calc()
 }
 
 private:
+
+/*
+ * --monitor=n or --monitor=largest: Create the next display on that monitor.
+ * Without the switch, Allegro chooses, which usually is the primary monitor.
+ * n counts from 1 in Allegro's order, which need not be the operating
+ * system's numbering; the log lists the monitors.
+ */
+int chooseMonitor(in Cmdargs cmdargs)
+{
+    if (cmdargs.wantMonitor == 0)
+        return 0;
+    immutable int num = al_get_num_video_adapters();
+    int best = -1;
+    long bestArea = 0;
+    foreach (int i; 0 .. num) {
+        ALLEGRO_MONITOR_INFO info;
+        if (! al_get_monitor_info(i, &info))
+            continue;
+        immutable long area = (cast (long) info.x2 - info.x1)
+                            * (cast (long) info.y2 - info.y1);
+        logf("Monitor %d: %dx%d at (%d, %d)", i + 1,
+            info.x2 - info.x1, info.y2 - info.y1, info.x1, info.y1);
+        if (cmdargs.wantMonitor == i + 1
+            || (cmdargs.wantMonitor == -1 && area > bestArea)
+        ) {
+            best = i;
+            bestArea = area;
+        }
+    }
+    if (best >= 0) {
+        logf("Opening the display on monitor %d.", best + 1);
+        al_set_new_display_adapter(best);
+        return best;
+    }
+    logf("Monitor %d doesn't exist; using the default monitor.",
+        cmdargs.wantMonitor);
+    return 0;
+}
+
+/*
+ * Allegro's borderless fullscreen window can come out too short, shifted
+ * upwards by a title bar's height, or on the wrong monitor when the monitors
+ * have different scaling. Allegro moves the window from its own thread even
+ * after al_create_display returns; thus, we check for some time.
+ */
+void fitFullscreenWindow()
+{
+    import hardware.rawmouse : fitFullscreenWindowToMonitor;
+    if (_fitChecksLeft <= 0 || _fitMovesLeft <= 0 || ! theA5display)
+        return;
+    --_fitChecksLeft;
+    if (fitFullscreenWindowToMonitor(theA5display,
+        _fitTo.x1, _fitTo.y1, _fitTo.x2, _fitTo.y2)
+    ) {
+        --_fitMovesLeft;
+        logf("Moved the fullscreen window to cover its monitor,"
+            ~ " %dx%d at (%d, %d).", _fitTo.x2 - _fitTo.x1,
+            _fitTo.y2 - _fitTo.y1, _fitTo.x1, _fitTo.y1);
+    }
+}
 
 ScreenChoice[] cmdArgModes(in Cmdargs args)
 {

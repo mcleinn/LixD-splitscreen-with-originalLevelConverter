@@ -8,12 +8,15 @@ module hardware.sound;
  */
 
 import std.algorithm : max;
+import std.conv : to;
+import std.string : toUpper;
 
 import basics.alleg5;
 import basics.globals;
 import opt = file.option.allopts;
 import file.filename;
 import file.log;
+import file.theme;
 import hardware.tharsis;
 
 enum Sound {
@@ -47,6 +50,7 @@ enum Sound {
     CLIMBER,     // Jumper sticks against the wall and starts to climb
     BATTER_MISS, // Batter doesn't hit anything
     BATTER_HIT,  // Batter hits something
+    MENU_CLICK,  // Menu button executes. Only menu themes supply this sound.
     MAX          // no sound, only the total number of sounds
 };
 
@@ -126,7 +130,9 @@ private:
     alias ALLEGRO_SAMPLE*   AlSamp;
     alias ALLEGRO_SAMPLE_ID PlayId;
 
-    MutFilename _filename;
+    MutFilename _filename; // may be null: we have no sound for this
+    MutFilename _fallback; // Lix's own sound if _filename is from a theme
+    string _themeKey; // non-null iff _filename is from a theme
     AlSamp _alSamp; // may be null if file was missing or bad file
     PlayId _playID;
     int _scheduledDBFS = int.min; // if != int.min, play this loud
@@ -190,6 +196,20 @@ private:
         assert (! _alSamp);
         assert (_isAudioInitialized);
         _alSamp = al_load_sample(_filename.stringForReading.toStringz);
+        if (_themeKey !is null) {
+            if (_alSamp) {
+                logf("Theme sound %s: loaded %s", _themeKey,
+                    _filename.rootless);
+                return;
+            }
+            logf("Theme sound %s: Can't load %s, using %s", _themeKey,
+                _filename.rootless, _fallback ? _fallback.rootless : "none");
+            if (! _fallback) {
+                return;
+            }
+            _filename = _fallback;
+            _alSamp = al_load_sample(_filename.stringForReading.toStringz);
+        }
         if (! _alSamp) {
             if (! _filename.fileExists()) {
                 logf("Missing sound file: %s", _filename.rootless);
@@ -206,7 +226,7 @@ private void play(in Sound id, in int requestedDBFS)
     if (! opt.soundEnabled.value || ! tryInitialize()) {
         return;
     }
-    if (id == Sound.none) {
+    if (id == Sound.none || samples[id].filename is null) {
         return;
     }
     samples[id].scheduleWithDBFS(requestedDBFS);
@@ -238,7 +258,27 @@ void initialize()
         return;
     }
     _isAudioInitialized = true;
+    assignSampleFiles();
+}
 
+/*
+ * The user has chosen a different menu theme. Forget all samples, they'll
+ * reload lazily, with the new theme's sounds where it supplies any.
+ */
+public void reloadThemeSounds()
+{
+    if (! _isAudioInitialized) {
+        return; // initialize() will see the theme.
+    }
+    foreach (ref Sample sample; samples) {
+        sample.stop();
+        destroy(sample);
+    }
+    assignSampleFiles();
+}
+
+private void assignSampleFiles()
+{
     Sample loadLazily(in string str)
     {
         return Sample(new VfsFilename(dirDataSound.rootless ~ str));
@@ -273,4 +313,21 @@ void initialize()
     samples[Sound.CLIMBER]     = loadLazily("climber.ogg");
     samples[Sound.BATTER_MISS] = loadLazily("bat_miss.ogg");
     samples[Sound.BATTER_HIT]  = loadLazily("bat_hit.ogg");
+    samples[Sound.MENU_CLICK]  = Sample(null);
+
+    // A menu theme may replace any sound, see doc/formats/theme.txt.
+    if (activeTheme is null) {
+        return;
+    }
+    foreach (i, ref Sample sample; samples) {
+        immutable Sound id = cast (Sound) i;
+        immutable string key = id.to!string.toUpper;
+        if (auto fn = key in activeTheme.sounds) {
+            sample._fallback = sample._filename;
+            sample._filename = *fn;
+            sample._themeKey = key;
+            logf("Theme `%s': sound %s from %s", activeTheme.name, key,
+                fn.rootless);
+        }
+    }
 }

@@ -28,6 +28,7 @@ static import file.log;
 static import gui;
 static import hardware.keyboard;
 static import hardware.mouse;
+static import hardware.music;
 static import hardware.sound;
 static import mainloop.topscrn.first;
 
@@ -131,6 +132,7 @@ public:
             mouseCursor.draw();
         }
         hardware.sound.draw();
+        hardware.music.probeLog();
         splitScreenSelfTestAfterDraw(); // nop unless developer test
         flip_display();
         takeScreenshot();

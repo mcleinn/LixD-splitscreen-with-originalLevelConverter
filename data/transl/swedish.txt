@@ -241,6 +241,7 @@ $saveBrowserWhatToType Filnamn utan filändelse:
 $saveBoxOverwriteTitle Skriva över?
 $saveBoxOverwriteQuestion Vill du verkligen skriva över denna bana?
 $saveBoxOverwrite Skriv över
+$saveBoxInLocalOverlay Det här namnet tillhör en fil i local/. Lix skriver aldrig till local/, och en bana som sparas under det här namnet skulle förbli dold bakom den filen. Välj ett annat namn.
 
 $saveBoxTitleDelete Ta bort?
 $saveBoxTitleSave Spara?
@@ -420,6 +421,8 @@ $optionKeyMenuExit Tillbaka/avbryt|Avsluta en bläddrare. Stäng ett dialogföns
 $optionGuiColorRed Röd meny|Byt färg på Lix grafiska användargränssnitt.
 $optionGuiColorGreen Grön meny|Byt färg på Lix grafiska användargränssnitt.
 $optionGuiColorBlue Blå meny|Byt färg på Lix grafiska användargränssnitt.
+$optionMenuTheme Menu theme|Look of the menus. Themes are folders in local/themes/, see doc/formats/theme.txt.
+$optionMenuThemeBuiltIn Lix (built-in)
 
 $optionKeyOutcomeSaveReplay Spara repris|På skärmen efter att ha klarat en bana i enspelarläge:|Spara reprisen manuellt.
 $optionKeyOutcomeOldLevel Samma bana|På skärmen efter att ha klarat en bana i enspelarläge:|Spela samma bana igen.

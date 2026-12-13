@@ -11,6 +11,13 @@ module file.filename.vfsfile;
  *
  * When you want to write data to a VfsFilename, vfs gives you a set location,
  * typically the most important directory to read from.
+ *
+ * Local overlay: If the writing root has a directory local/, then paths
+ * in data/, images/, levels/, and music/ (but not data/user/) are looked up
+ * in local/ first, as if local/ were one more read-only root in front of
+ * all others. Names stay rootless: local/levels/a.txt is levels/a.txt.
+ * We never write into local/. Paths outside the four dirs, e.g. the menu
+ * themes in local/themes/, are ordinary paths below the normal roots.
  */
 
 import std.algorithm;
@@ -33,6 +40,60 @@ public void initialize()
 {
     rootForWriting = getRootForWriting();
     rootsForReading = getRootsForReading();
+    immutable local = rootForWriting ~ overlayDirName;
+    overlayRoot = std.file.exists(local) && std.file.isDir(local) ? local : "";
+    rootsWithOverlay = overlayRoot == "" ? rootsForReading
+        : overlayRoot ~ rootsForReading;
+}
+
+/*
+ * True if the file exists in the local overlay. Then writing to this name
+ * would go to the normal tree, and the overlay file would hide the result.
+ */
+public bool isHiddenByOverlay(Filename fn) nothrow
+{
+    auto vfs = cast (VfsFilename) fn;
+    if (vfs is null || overlayRoot == "" || ! isOverlaid(vfs.rootless))
+        return false;
+    try {
+        immutable realFile = overlayRoot ~ vfs.rootless;
+        return std.file.exists(realFile) && ! std.file.isDir(realFile);
+    }
+    catch (Exception)
+        return false;
+}
+
+/*
+ * A file named on the command line is relative to the working directory.
+ * If it points into the Lix tree or into the local overlay, e.g.,
+ * local/levels/a.txt, or if it doesn't exist there but is a game-relative
+ * name like levels/a.txt that exists in the overlay, return the VfsFilename.
+ * Then replays record levels/a.txt. Without an overlay, return arg as before.
+ */
+public Filename preferVfsForArgument(Filename arg) nothrow
+{
+    if (rootForWriting == "") {
+        // Command-line arguments are parsed before the usual initialization.
+        try
+            initialize();
+        catch (Exception)
+            return arg; // Not in a Lix tree; we'll report that later.
+    }
+    if (arg is null || cast (VfsFilename) arg || overlayRoot == "")
+        return arg;
+    string s = arg.rootless;
+    if (! s.startsWith("./") && ! s.startsWith("../") && ! s.startsWith("/")
+        && ! (s.length >= 2 && s[1] == ':'))
+        s = "./" ~ s;
+    VfsFilename inTree = new VfsFilename(s);
+    if (inTree.rootless != s && isOverlaid(inTree.rootless)
+        && inTree.fileExists)
+        return inTree;
+    VfsFilename gameRelative = new VfsFilename(arg.rootless);
+    if (! arg.fileExists && isOverlaid(gameRelative.rootless)
+        && gameRelative.fileExists)
+        return gameRelative;
+    return arg;
 }
 
 private class _VfsFilename : IFilename {
@@ -128,6 +189,10 @@ public:
     void deleteFile() immutable
     {
         assert (rootForWriting != "", "call VFS initialize() first");
+        if (isHiddenByOverlay(this))
+            // Deleting in the writing tree would delete the wrong file.
+            throw new FileException(format!"VFS file `%s'"(_rootless),
+                "is in " ~ overlayDirName ~ ", Lix doesn't delete there");
         immutable realFile = rootForWriting ~ rootless;
         if (std.file.exists(realFile))
             std.file.remove(realFile);
@@ -244,8 +309,9 @@ protected:
                            in bool wantDirs, in string what) immutable
     {
         assert (! rootsForReading.empty);
+        const roots = rootsFor(dirRootless);
         MutFilename[] ret;
-        ROOTS: foreach (root; rootsForReading) {
+        ROOTS: foreach (root; roots) {
             string oneDir = root ~ dirRootless;
             if (! std.file.exists(oneDir) || ! std.file.isDir(oneDir))
                 continue ROOTS;
@@ -257,7 +323,7 @@ protected:
                 .map!(s => MutFilename(new VfsFilename(s)))
                 .array;
         }
-        if (rootsForReading.length == 1)
+        if (roots.length == 1)
             return ret;
         return ret.sort!fnLessThan.uniq.array;
     }
@@ -297,6 +363,28 @@ string rootForWriting;
 string[] rootsForReading; // Try the roots from from to back.
                                   // The local, writeable root should be first.
                                   // The computer-global root should be last.
+string overlayRoot; // rootForWriting ~ overlayDirName, or "" if no such dir
+string[] rootsWithOverlay; // overlayRoot, then rootsForReading
+
+enum overlayDirName = "local/";
+static immutable overlaidDirs = ["data/", "images/", "levels/", "music/"];
+
+// Does the overlay apply to this rootless path?
+bool isOverlaid(in string rootless) nothrow @nogc
+{
+    if (rootless.startsWith("data/user/"))
+        return false; // Lix writes there, overlay files would hide that
+    foreach (dir; overlaidDirs)
+        if (rootless.startsWith(dir))
+            return true;
+    return false;
+}
+
+// The roots to search for this rootless path, front to back.
+const(string)[] rootsFor(in string rootless) nothrow @nogc
+{
+    return isOverlaid(rootless) ? rootsWithOverlay : rootsForReading;
+}
 
 enum LookFor { files, dirs, filesAndDirs }
 
@@ -304,7 +392,7 @@ string resolveForReading(VfsFilename fn, in LookFor lookFor) nothrow
 {
     assert (rootsForReading.length, "call VFS initialize() before this");
     assert (fn !is null, "Don't pass null VfsFilenames to this.");
-    try foreach (root; rootsForReading) {
+    try foreach (root; rootsFor(fn.rootless)) {
         immutable realFile = root ~ fn.rootless;
         if (! std.file.exists(realFile))
             continue;
@@ -321,6 +409,10 @@ string resolveForReading(VfsFilename fn, in LookFor lookFor) nothrow
 
 string pruneRoots(in string tail) nothrow @nogc
 {
+    // local/themes/x is no overlay path; keep it as local/themes/x.
+    if (overlayRoot != "" && tail.startsWith(overlayRoot)
+        && isOverlaid(tail[overlayRoot.length .. $]))
+        return pruneRoots(tail[overlayRoot.length .. $]);
     foreach (root; rootsForReading)
         if (tail.startsWith(root))
             return pruneRoots(tail[root.length .. $]);
@@ -338,4 +430,101 @@ unittest {
     assert (fn.fileExists, "unittest relies on sound file `hatch.ogg'");
     Filename fn2 = new VfsFilename(fn.stringForReading);
     assert (fn == fn2);
+}
+
+// The local overlay, in a temporary tree with its own roots.
+unittest {
+    import std.process : thisProcessID;
+    import file.filename.argfile;
+    immutable base = format!"%s/lix-vfs-overlay-test-%d/"(
+        std.file.tempDir.tr("\\", "/").chomp("/"), thisProcessID);
+    void put(string rootless, string content = "x")
+    {
+        std.file.mkdirRecurse(base ~ rootless[0 .. rootless.lastIndexOf('/')]);
+        std.file.write(base ~ rootless, content);
+    }
+    put("images/a.png", "normal");
+    put("levels/both.txt", "normal");
+    put("levels/normal.txt");
+    put("levels/dir/n.txt");
+    put("local/levels/both.txt", "local");
+    put("local/levels/onlylocal.txt");
+    put("local/levels/dir/l.txt");
+    put("local/levels/newdir/x.txt");
+    put("local/data/user/hidden.txt");
+    put("local/themes/t/theme.txt");
+    put("local/local/themes/t/theme.txt"); // overlay must not see this
+
+    immutable oldW = rootForWriting, oldO = overlayRoot;
+    immutable string[] oldR = rootsForReading.idup, oldRO = rootsWithOverlay.idup;
+    scope (exit) {
+        rootForWriting = oldW;
+        rootsForReading = oldR.dup;
+        overlayRoot = oldO;
+        rootsWithOverlay = oldRO.dup;
+        std.file.rmdirRecurse(base);
+    }
+    void setRoots(bool withLocal)
+    {
+        rootForWriting = base;
+        rootsForReading = [ base ];
+        overlayRoot = withLocal ? base ~ overlayDirName : "";
+        rootsWithOverlay = withLocal ? [ overlayRoot, base ] : [ base ];
+    }
+    string[] names(MutFilename[] arr) { return arr.map!(f => f.rootless).array; }
+    string content(string rootless)
+    {
+        return cast (string) new VfsFilename(rootless).readIntoVoidArray;
+    }
+
+    setRoots(true);
+    // Reading: local wins, else the normal file.
+    assert (content("levels/both.txt") == "local");
+    assert (content("images/a.png") == "normal");
+    assert (new VfsFilename("levels/onlylocal.txt").fileExists);
+    assert (new VfsFilename("levels/newdir/").dirExists);
+    // Names stay rootless, independent of where the file is.
+    assert (new VfsFilename(base ~ "local/levels/dir/l.txt").rootless
+        == "levels/dir/l.txt");
+    assert (new VfsFilename(base ~ "levels/dir/n.txt").rootless
+        == "levels/dir/n.txt");
+    // Listings: union, sorted, without duplicates.
+    auto lv = new VfsFilename("levels/");
+    assert (names(lv.findFiles) == [ "levels/both.txt", "levels/normal.txt",
+        "levels/onlylocal.txt" ], names(lv.findFiles).to!string);
+    assert (names(lv.findDirs) == [ "levels/dir/", "levels/newdir/" ]);
+    assert (names(lv.findTree).length == 6);
+    // data/user/ is not overlaid.
+    assert (! new VfsFilename("data/user/hidden.txt").fileExists);
+    // Themes: local/themes/ is an ordinary path below the normal root.
+    auto th = new VfsFilename("local/themes/");
+    assert (names(th.findDirs) == [ "local/themes/t/" ]);
+    assert (new VfsFilename(base ~ "local/themes/t/theme.txt").rootless
+        == "local/themes/t/theme.txt");
+    // Writing goes to the normal root. Overlay files are hidden-by-overlay.
+    assert (new VfsFilename("levels/onlylocal.txt").stringForWriting
+        == base ~ "levels/onlylocal.txt");
+    assert (! std.file.exists(base ~ "levels/onlylocal.txt")); // only mkdir
+    assert (isHiddenByOverlay(new VfsFilename("levels/both.txt")));
+    assert (! isHiddenByOverlay(new VfsFilename("levels/normal.txt")));
+    assert (! isHiddenByOverlay(new VfsFilename("local/themes/t/theme.txt")));
+    // Deleting an overlay file must not delete the hidden normal file.
+    bool threw = false;
+    try new VfsFilename("levels/both.txt").deleteFile();
+    catch (FileException)
+        threw = true;
+    assert (threw && std.file.exists(base ~ "levels/both.txt"));
+    // Command-line arguments: Paths into the overlay become rootless.
+    auto arg = new ArgumentFilename(base ~ "local/levels/dir/l.txt");
+    assert (preferVfsForArgument(arg).rootless == "levels/dir/l.txt");
+    assert (preferVfsForArgument(arg).fileExists);
+
+    // Without local/, everything is as before.
+    setRoots(false);
+    assert (content("levels/both.txt") == "normal");
+    assert (! new VfsFilename("levels/onlylocal.txt").fileExists);
+    assert (names(lv.findDirs) == [ "levels/dir/" ]);
+    assert (new VfsFilename(base ~ "local/levels/dir/l.txt").rootless
+        == "local/levels/dir/l.txt");
+    assert (preferVfsForArgument(arg) is arg);
 }

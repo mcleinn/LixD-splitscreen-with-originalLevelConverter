@@ -7,6 +7,7 @@ import basics.alleg5;
 import graphic.color;
 import gui;
 import hardware.mouse; // isMouseHere
+static import gui.theme;
 
 abstract class Element : IRoot {
 private:
@@ -210,7 +211,7 @@ protected:
     // Sometimes used if appropriate before drawing. You can still override.
     void undrawSelf()
     {
-        al_draw_filled_rectangle(xs, ys, xs + xls, ys + yls, _undrawColor);
+        gui.theme.undrawRect(xs, ys, xls, yls, _undrawColor);
     }
 }
 

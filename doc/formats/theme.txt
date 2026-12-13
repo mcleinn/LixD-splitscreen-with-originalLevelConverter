@@ -1,0 +1,130 @@
+Menu themes
+===========
+
+A menu theme changes how Lix's menus look and sound: the menu background,
+a logo in the main menu, buttons, window frames, the GUI colors, the font
+of window titles, and some sounds. Everything is optional. Whatever a theme
+doesn't supply, Lix draws or plays as usual.
+
+Lix itself ships no themes. Lix's own look is the built-in theme.
+
+Where themes live
+-----------------
+
+Each theme is a folder in local/themes/ in your Lix directory:
+
+    local/themes/mytheme/theme.txt      the definition, see below
+    local/themes/mytheme/*.png, *.wav   files that the definition names
+
+The folder name (here: mytheme) identifies the theme. Git ignores the entire
+folder local/, it's meant for content that stays on your computer, e.g.,
+themes that you have converted from games that you own. Never commit such
+converted files and never share them.
+
+Besides themes, local/ can hold converted levels, tiles, sounds, and music
+in local/levels/, local/images/, local/data/, and local/music/. Lix reads
+these as if they were in its own levels/, images/, data/, and music/, and
+a file there wins over Lix's own file with the same path. Lix never writes
+into local/. See doc/build/package.txt, section 3, "Local overlay".
+local/themes/ isn't part of that overlay: Theme folders are only ever
+looked up in local/themes/.
+
+Choosing a theme
+----------------
+
+Options -> Graphics -> Menu theme lists the built-in theme and every folder
+in local/themes/ that has a theme.txt. Click OK, and the menus change
+immediately; no restart is necessary. Lix saves your choice in
+user/options.sdl as menuTheme, but only if you choose something other than
+the built-in theme.
+
+To try a theme for one session without saving the choice:
+
+    lix --theme=mytheme
+
+and to force the built-in look for one session: lix --theme=
+
+The game and the editor keep Lix's own panels and buttons. They follow the
+theme's colors only.
+
+The definition file theme.txt
+-----------------------------
+
+The format is the same as for levels: Lines with $KEY text or #KEY number.
+Lix ignores other lines, e.g., comments starting with //. File names are
+relative to the theme's folder and must stay within it.
+
+$TITLE My Theme             Name for the options menu, default: folder name
+
+$BACKGROUND bg.png          Background of the main menu
+$BACKGROUND_MODE tile       tile: repeat the image over the screen
+                            center: draw it once in the middle
+                            cover: scale it up until it covers the screen
+#BACKGROUND_SCALE 0         Whole-number scale; 0 means automatic
+$BACKGROUND_BORDER 000000   Color around a centered background
+
+$LOGO logo.png              Shown on top of the main menu instead of the
+                            main menu's window. The main menu's buttons
+                            then appear in rows of three below the logo.
+$SIGN sign.png              Drawn around each of those main-menu buttons,
+#SIGN_BOARD_X 6             e.g., somebody holding a sign. The button
+#SIGN_BOARD_Y 19            covers this rectangle of the image, in image
+#SIGN_BOARD_XL 105          pixels. Other parts of the image may overlap
+#SIGN_BOARD_YL 37           the button, e.g., hands.
+
+$WINDOW_FILL fill.png       Repeated behind the contents of every window
+$WINDOW_FRAME frame.png     Nine-slice frame around every window
+$TITLE_BAR title.png        Nine-slice behind window titles
+$BUTTON button.png          Nine-slice for buttons
+$BUTTON_ON buttonon.png     ...for active buttons, e.g., chosen tabs
+$BUTTON_DOWN buttondown.png ...for buttons while you press them
+#FRAME_BORDER 4             Thickness of the nine-slice borders, in pixels
+
+$TITLE_FONT font.png        Bitmap font for window titles, see below
+
+$COLOR_BASE 6080B0          GUI base color, replaces your own GUI color
+$COLOR_TEXT D0D0D0          Normal text
+$COLOR_TEXT_ON FFFFFF       Text on active buttons
+$COLOR_TEXT_DARK 8090A0     Dimmed text
+$COLOR_SHADOW 000000        Text shadow
+$COLOR_TITLE FFFFFF         Window titles in the normal font
+
+$SOUND_MENU_CLICK click.wav Sounds, by the names of Lix's sound events in
+$SOUND_LETS_GO letsgo.wav   upper case, see src/hardware/sound.d. Any format
+                            that Allegro plays, e.g., .wav or .ogg.
+                            MENU_CLICK plays when you click a menu button;
+                            Lix's own look has no sound for that.
+$MENU_MUSIC menu.ogg        Music in the menus instead of music/menulix
+
+Colors are six hexadecimal digits RRGGBB.
+
+Images are drawn with whole-number scaling and without smoothing, thus pixel
+art stays sharp. Lix chooses the scale from the screen height: 1 up to 959
+pixels, 2 from 960, 3 from 1440, and so on. The logo may become one step
+larger if it fits.
+
+A nine-slice image keeps its corners at their size, stretches its edges
+along the edge, and stretches its center. Its border (#FRAME_BORDER) must
+be less than half of its width and height. For the window frame, the center
+should be transparent.
+
+The title font image has 16 columns of square cells. The first cell is the
+space character, then come the other ASCII characters in order: ! " # ...
+Transparent pixels are background. Lix measures the opaque columns of each
+cell and spaces the characters proportionally. Titles with characters that
+the font lacks, or titles too long for the title bar, use the normal font.
+
+When something is wrong
+-----------------------
+
+Lix never crashes because of a theme. It writes what's wrong into
+user/log.txt (lines starting with "Theme") and draws or plays Lix's own
+version of whatever it couldn't load. If the chosen theme folder is missing,
+Lix uses the built-in look.
+
+Converting themes from your own copy of the Amiga games
+-------------------------------------------------------
+
+If you own Amiga Lemmings or Oh No! More Lemmings, tools/originals/ contains
+a converter that builds themes from your own disk images. See
+tools/originals/README.txt.

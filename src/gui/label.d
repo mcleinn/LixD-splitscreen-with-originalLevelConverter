@@ -12,6 +12,7 @@ import basics.alleg5; // filled rectangle undraw
 import basics.help; // backspace when shortening a string
 import graphic.color;
 import gui;
+static import gui.theme;
 
 class Label : Element {
 private:
@@ -25,6 +26,7 @@ private:
 
 public:
     bool undrawBeforeDraw = false; // if true, drawSelf() calls undraw() first
+    bool useThemeTitleFont = false; // window titles, see gui.theme
 
     alias AbbreviateNear = basics.help.CutAt;
 
@@ -109,6 +111,11 @@ protected:
             undrawSelf();
         if (! text.length)
             return;
+        if (useThemeTitleFont
+            && gui.theme.drawTitleText(_text, xs, ys, xls, yls)
+        ) {
+            return;
+        }
         switch (aligned) {
         case Geom.From.LEFT:
             // Keep space (gui.thicks) at left border, for "J", which

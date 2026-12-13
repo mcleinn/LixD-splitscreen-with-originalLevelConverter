@@ -256,6 +256,78 @@ void rawMouseConfineSystemCursor(in bool confine) nothrow @nogc
 
 bool rawMouseSystemCursorConfined() nothrow @nogc { return _confined; }
 
+/*
+ * Any mouse mode. The system cursor in client coordinates of (display), and
+ * whether Windows draws a cursor right now. Returns false if unknown.
+ */
+bool systemCursorInWindow(ALLEGRO_DISPLAY* display,
+    out int x, out int y, out bool drawn) nothrow @nogc
+{
+    POINT p;
+    if (! GetCursorPos(&p))
+        return false;
+    ScreenToClient(al_get_win_window_handle(display), &p);
+    x = p.x;
+    y = p.y;
+    CURSORINFO ci;
+    ci.cbSize = CURSORINFO.sizeof;
+    drawn = GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING)
+        && ci.hCursor !is null;
+    return true;
+}
+
+// Diagnostics for --mouse-log: DPI awareness, window and monitor geometry.
+string displayDiag(ALLEGRO_DISPLAY* display)
+{
+    import std.format;
+    HWND hwnd = al_get_win_window_handle(display);
+    alias GetCtx = extern (Windows) HANDLE function() nothrow @nogc;
+    alias CtxToAw = extern (Windows) int function(HANDLE) nothrow @nogc;
+    alias DpiForWin = extern (Windows) UINT function(HWND) nothrow @nogc;
+    HMODULE u32 = GetModuleHandleA("user32.dll");
+    auto getCtx = cast(GetCtx) GetProcAddress(u32,
+        "GetThreadDpiAwarenessContext");
+    auto ctxToAw = cast(CtxToAw) GetProcAddress(u32,
+        "GetAwarenessFromDpiAwarenessContext");
+    auto dpiForWin = cast(DpiForWin) GetProcAddress(u32, "GetDpiForWindow");
+    immutable aw = getCtx && ctxToAw ? ctxToAw(getCtx()) : -1;
+    immutable dpi = dpiForWin ? dpiForWin(hwnd) : 0;
+    RECT cr, wr;
+    GetClientRect(hwnd, &cr);
+    GetWindowRect(hwnd, &wr);
+    POINT tl = POINT(0, 0);
+    ClientToScreen(hwnd, &tl);
+    MONITORINFO mi;
+    mi.cbSize = MONITORINFO.sizeof;
+    GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    return format!("DPI awareness %d (0 unaware, 1 system, 2 per monitor),"
+        ~ " window DPI %d (%d %%), client %dx%d at screen %d/%d,"
+        ~ " window rect %d/%d-%d/%d, monitor %d/%d-%d/%d")(
+        aw, dpi, dpi * 100 / 96, cr.right, cr.bottom, tl.x, tl.y,
+        wr.left, wr.top, wr.right, wr.bottom,
+        mi.rcMonitor.left, mi.rcMonitor.top,
+        mi.rcMonitor.right, mi.rcMonitor.bottom);
+}
+
+/*
+ * Allegro's borderless fullscreen window can come out too short and shifted
+ * upwards by a title bar's height on a monitor that isn't the primary one or
+ * that has other scaling than the primary one. Make the window cover exactly
+ * its monitor. Returns true if the window had to be moved.
+ */
+bool fitFullscreenWindowToMonitor(ALLEGRO_DISPLAY* display,
+    in int x1, in int y1, in int x2, in int y2) nothrow @nogc
+{
+    HWND hwnd = al_get_win_window_handle(display);
+    RECT wr;
+    GetWindowRect(hwnd, &wr);
+    if (wr.left == x1 && wr.top == y1 && wr.right == x2 && wr.bottom == y2)
+        return false;
+    SetWindowPos(hwnd, null, x1, y1, x2 - x1, y2 - y1,
+        SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    return true;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 private: ///////////////////////////////////////////////////////////// :private
 ///////////////////////////////////////////////////////////////////////////////
@@ -488,4 +560,10 @@ int rawMouseSlotOf(const(void)*) { return -1; }
 bool rawMouseWindowIsForeground() nothrow @nogc { return false; }
 void rawMouseConfineSystemCursor(in bool) nothrow @nogc { }
 bool rawMouseSystemCursorConfined() nothrow @nogc { return false; }
+
+bool systemCursorInWindow(ALLEGRO_DISPLAY*, out int x, out int y,
+    out bool drawn) nothrow @nogc { return false; }
+string displayDiag(ALLEGRO_DISPLAY*) { return "no diagnostics on this OS"; }
+bool fitFullscreenWindowToMonitor(ALLEGRO_DISPLAY*, in int, in int, in int, in int)
+    nothrow @nogc { return false; }
 }

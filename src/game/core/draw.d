@@ -9,7 +9,8 @@ import std.string; // format
 import std.typecons;
 
 import basics.alleg5;
-import basics.globals : ticksPerSecond;
+import basics.globals : dirDataMusic, ticksPerSecond;
+import file.filename : VfsFilename;
 import file.option : showFPS;
 import game.core.assignee;
 import game.core.game;
@@ -279,6 +280,29 @@ void drawTooltips(Game game)
 
 void ensureMusic(const(Game) game)
 {
-    if (! isMusicPlaying && game.cs.age >= Tribe.firstSpawnWithoutHandicap)
+    if (isMusicPlaying || game.cs.age < Tribe.firstSpawnWithoutHandicap)
+        return;
+    // The level may name its music ($MUSIC, doc/formats/level.txt). If no
+    // file of that name exists, or if it doesn't play, play a random music.
+    if (isMusicNameInsideMusicDir(game.level.music))
+        playMusic(theMusicFor(new VfsFilename(
+            dirDataMusic.rootless ~ game.level.music)));
+    if (! isMusicPlaying)
         playMusic(someRandomMusic);
+}
+
+// Level files come from anywhere, e.g., over the network. Accept only
+// relative names that stay in the music dir.
+bool isMusicNameInsideMusicDir(in string name) pure @safe
+{
+    return name.length > 0 && ! name.canFind("..") && ! name.canFind('\\')
+        && ! name.canFind(':') && name[0] != '/';
+}
+
+unittest {
+    assert (isMusicNameInsideMusicDir("orig-lemmings/cancan"));
+    assert (! isMusicNameInsideMusicDir(""));
+    assert (! isMusicNameInsideMusicDir("../levels/a"));
+    assert (! isMusicNameInsideMusicDir("/etc/a"));
+    assert (! isMusicNameInsideMusicDir("C:/a"));
 }

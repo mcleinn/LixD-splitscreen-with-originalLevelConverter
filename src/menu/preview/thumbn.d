@@ -14,6 +14,7 @@ import basics.alleg5;
 import basics.help; // rounding
 import basics.globals : fileLog;
 import gui;
+static import gui.theme;
 import file.language;
 import graphic.color;
 import graphic.internal;
@@ -90,7 +91,7 @@ protected:
         }
         else
             // target is guiosd already, because we're in an Element's draw
-            al_draw_filled_rectangle(xs, ys, xs + xls, ys + yls, undrawColor);
+            gui.theme.undrawRect(xs, ys, xls, yls, undrawColor);
         drawWarningTexts();
         drawIcons();
     }

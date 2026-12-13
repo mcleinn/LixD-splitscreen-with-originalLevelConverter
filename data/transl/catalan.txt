@@ -243,6 +243,7 @@ $saveBrowserWhatToType Nom del fitxer sense extensió:
 $saveBoxOverwriteTitle Sobreescriure?
 $saveBoxOverwriteQuestion Estàs segur que vols sobreescriure aquest nivell?
 $saveBoxOverwrite Sobreescriure
+$saveBoxInLocalOverlay Aquest nom pertany a un fitxer de local/. Lix mai no escriu a local/, i un nivell desat amb aquest nom quedaria amagat darrere d'aquell fitxer. Trieu un altre nom.
 
 $saveBoxTitleDelete Esborrar?
 $saveBoxTitleSave Desar?
@@ -422,6 +423,8 @@ $optionKeyMenuExit Enrere/cancel·lar|Surt d'un navegador. Tanca un diàleg sens
 $optionGuiColorRed Menú vermell|Reacoloreix l'interfície gràfica del Lix.
 $optionGuiColorGreen Menú verd|Reacoloreix l'interfície gràfica del Lix.
 $optionGuiColorBlue Menú blau|Reacoloreix l'interfície gràfica del Lix.
+$optionMenuTheme Menu theme|Look of the menus. Themes are folders in local/themes/, see doc/formats/theme.txt.
+$optionMenuThemeBuiltIn Lix (built-in)
 
 $optionKeyOutcomeSaveReplay Desar repetició|A la pantalla a continuació d'acabar un nivell d'un sol jugador:|Desa la repetició manualment.
 $optionKeyOutcomeOldLevel Repetir nivell|A la pantalla a continuació d'acabar un nivell d'un sol jugador:|Juga el mateix nivell un altre cop.

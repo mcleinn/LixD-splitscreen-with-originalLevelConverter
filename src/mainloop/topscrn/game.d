@@ -12,6 +12,8 @@ import level.level;
 import mainloop.topscrn.base;
 import mainloop.topscrn.other;
 
+static import gui.theme;
+
 enum AfterGameGoTo {
     singleBrowser,
     replayBrowser,
@@ -70,6 +72,7 @@ protected:
     this(Game gameToTakeOwnershipOf) {
         _game = gameToTakeOwnershipOf;
         super(_game);
+        gui.theme.allowMenuLook(false); // The panel keeps its own look.
     }
 
 public:
@@ -81,6 +84,7 @@ public:
     final TopLevelScreen nextTopLevelScreen()
     {
         playMusic(theMenuMusic);
+        gui.theme.allowMenuLook(true);
         return onNextTopLevelScreen();
     }
 

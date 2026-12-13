@@ -235,6 +235,7 @@ $saveBrowserWhatToType Dateiname ohne Erweiterung:
 $saveBoxOverwriteTitle Überschreiben?
 $saveBoxOverwriteQuestion Diesen Level wirklich überschreiben?
 $saveBoxOverwrite Überschreiben
+$saveBoxInLocalOverlay Dieser Name gehört zu einer Datei in local/. Lix schreibt nie nach local/, und ein unter diesem Namen gespeichertes Level bliebe hinter jener Datei verborgen. Bitte einen anderen Namen wählen.
 $saveBoxTitleDelete Löschen?
 $saveBoxTitleSave Speichern?
 $saveBoxQuestionUnsavedChangedLevel Änderungen an diesem Level speichern?
@@ -348,6 +349,8 @@ $optionShowFPS Ticks und FPS zählen|Anzahl Ticks (Physik-Updates) seit Spielbeg
 $optionGuiColorRed Menü rot|Die Grafikoberfläche in Lix anders färben.
 $optionGuiColorGreen Menü grün|Die Grafikoberfläche in Lix anders färben.
 $optionGuiColorBlue Menü blau|Die Grafikoberfläche in Lix anders färben.
+$optionMenuTheme Menü-Design|Aussehen der Menüs. Designs sind Ordner in local/themes/, siehe doc/formats/theme.txt.
+$optionMenuThemeBuiltIn Lix (eingebaut)
 
 $optionKeyZoomIn Zoom +|Level größer darstellen, dafür weniger auf einmal sehen.
 $optionKeyZoomOut Zoom −|Level kleiner darstellen, dafür mehr auf einmal sehen.

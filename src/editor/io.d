@@ -68,7 +68,13 @@ auto newEmptyLevel = delegate Level()
 void saveToExistingFile(Editor editor) {
     with (editor)
 {
-    if (Filename fn = _panel.currentFilenameOrNull) {
+    Filename fn = _panel.currentFilenameOrNull;
+    if (fn && isHiddenByOverlay(fn)) {
+        // The level is in local/ where we never write. Saving under its
+        // name would hide the save behind the local file. Ask for a name.
+        editor.openSaveAsBrowser();
+    }
+    else if (fn) {
         opt.singleLastLevel = fn;
         if (level != _levelToCompareForDataLoss) {
             levelRefacme.md.touch();

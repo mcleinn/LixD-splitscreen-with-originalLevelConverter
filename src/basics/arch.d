@@ -20,7 +20,16 @@ module basics.arch;
 import net.versioning;
 
 enum string gameNameVersionOsAndArch = "Lix " ~ gameVersionOsAndArch;
-enum string gameVersionOsAndArch = gameVersion.toString ~ ", " ~ osAndArch;
+enum string gameVersionOsAndArch = gameVersionForDisplay ~ ", " ~ osAndArch;
+
+/*
+ * This build is a fork of Lix with local split-screen battles. Show that
+ * wherever a human reads the version. Replays, levels, and the network
+ * protocol continue to use the plain upstream gameVersion: The fork doesn't
+ * change physics.
+ */
+enum string forkName = "splitscreen";
+enum string gameVersionForDisplay = gameVersion.toString ~ "-" ~ forkName;
 enum string osAndArch = _ourOs ~ ", "
     ~ ((void*).sizeof == 4 ? "32-bit" : "64-bit");
 

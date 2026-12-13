@@ -6,6 +6,7 @@ import std.stdio;
 import std.string;
 
 static import basics.globals;
+import basics.arch;
 import net.versioning;
 import file.date;
 
@@ -134,7 +135,7 @@ logHeaderIfNecessary() @safe
     }
     _somethingAlreadyLoggedThisSession = true;
     _file.writefln("");
-    _file.writefln("Lix version:  " ~ gameVersion().toString());
+    _file.writefln("Lix version:  " ~ gameVersionForDisplay);
     _file.writefln("Session date: " ~ Date.now().toString);
 }
 
