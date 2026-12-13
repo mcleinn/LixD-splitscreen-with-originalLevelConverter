@@ -3,9 +3,11 @@
 
     python tools/originals/lix-originals.py doctor
     python tools/originals/lix-originals.py import <disk images, zips, folders>...
+    python tools/originals/lix-originals.py clean
 
 See README.txt next to this script. Everything is written below local/ in
 the Lix folder, which git ignores: menu themes into local/themes/<game>/,
+converted levels into local/levels/ with their tiles in local/images/orig/,
 the games' files and raw level records into local/originals/<game>/.
 """
 import argparse
@@ -17,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lixoriginals import amiga, deps, dos, menutheme  # noqa: E402
+from lixoriginals import amiga, deps, dos, levelconv, levels, levelsrc, menutheme  # noqa: E402
 from lixoriginals.util import ImportError_, say, set_assume_yes, warn  # noqa: E402
 
 # Amiga games: which file names identify a disk, and where the menu font is.
@@ -47,8 +49,14 @@ def amiga_disks_from(path, data, label):
             warn('%s: checksum errors in %s' % (label, ', '.join(damaged)))
         yield label, files
     elif len(data) == amiga.ADF_SIZE:
+        ofs = None
         if data[:4] == b'DOS\0':
-            yield label, amiga.ofs_files_from_adf(data)
+            try:
+                ofs = amiga.ofs_files_from_adf(data)
+            except ImportError_:
+                pass    # a copy of a custom-format disk with an AmigaDOS boot block
+        if ofs is not None:
+            yield label, ofs
         else:
             warn('%s: a sector copy (ADF) of a custom-format disk; such copies are'
                  ' often modified. An IPF image is better if you have one.' % label)
@@ -161,17 +169,18 @@ def import_amiga(lix, disks):
         if menutheme.amiga_theme(lix / 'local' / 'themes' / key, title, 'Amiga disks',
                                  icons, code, font_info, banks):
             done.append(key)
-    return done
+    return done, {key: files for (key, _, _), files in games.items()}
 
 
 def import_dos(lix, dos_dirs, args):
-    done = []
+    """Themes made, and [(name, level records)] of the DOS Christmas demos."""
+    done, xmas_levels = [], []
     if not dos_dirs:
-        return done
+        return done, xmas_levels
     modlem = deps.ensure_modlem(lix, args.modlem, args.modlem_source)
     if modlem is None:
         warn('Skipping the DOS games: %s' % ', '.join(n for n, _ in dos_dirs))
-        return done
+        return done, xmas_levels
     for name, folder in dos_dirs:
         say('%s (DOS):' % name)
         try:
@@ -190,9 +199,34 @@ def import_dos(lix, dos_dirs, args):
             for lname, data in levels:
                 (lv / (lname + '.lvl')).write_bytes(data)
             say('    %d raw level records in %s' % (len(levels), lv))
+            if xmas:
+                xmas_levels.append((name, [data for _, data in levels]))
         if menutheme.dos_theme(lix / 'local' / 'themes' / key, title, 'DOS files', bmps):
             done.append(key)
-    return done
+    return done, xmas_levels
+
+
+def level_options(args):
+    o = levelconv.Options()
+    o.overtime = str(args.overtime)
+    o.count2p = args.count_2p
+    o.release2p = args.release_2p
+    o.nuke2p = args.nuke_2p
+    o.oneway = args.oneway
+    o.music = 'off' if args.no_level_music else 'on'
+    return o
+
+
+def import_levels(lix, amiga_games, xmas_dos, args):
+    """Convert the levels of the identified Amiga games. Returns (games, ok)."""
+    games = {key: levelsrc.GameFiles(key, files) for key, files in amiga_games.items()
+             if key in levelsrc.SOURCES}
+    if not games:
+        return [], True
+    say()
+    say('Converting levels:')
+    dos_recs = levels.match_dos(games, xmas_dos)
+    return levels.run(str(lix / 'local'), games, dos_recs, level_options(args))
 
 
 def main():
@@ -208,31 +242,65 @@ def main():
     sub.add_parser('doctor', help='show which inputs this computer can import')
     imp = sub.add_parser('import', help='import disk images, zips or game folders')
     imp.add_argument('inputs', nargs='+')
+    imp.add_argument('--no-levels', action='store_true',
+                     help='make the menu themes only, do not convert levels')
+    imp.add_argument('--overtime', type=int, default=60, metavar='SECONDS',
+                     help='two-player levels: overtime in seconds, #SECONDS in'
+                          ' doc/formats/level.txt (default: %(default)s)')
+    imp.add_argument('--count-2p', default='original', choices=['original', 'level', 'total', 'per-player'],
+                     help='two-player levels: lix per player (default: %(default)s, see README.txt)')
+    imp.add_argument('--release-2p', default='turns', choices=['turns', 'shared-only', 'simultaneous'],
+                     help='two-player levels: how the hatches release (default: %(default)s)')
+    imp.add_argument('--nuke-2p', default='all', choices=['all', 'lix'],
+                     help='two-player levels: all = the nuke needs both players (default: %(default)s)')
+    imp.add_argument('--oneway', default='drop', choices=['drop', 'overlay'],
+                     help='one-way walls: drop, or draw their arrows without effect (default: %(default)s)')
+    imp.add_argument('--no-level-music', action='store_true',
+                     help='do not write the original tune into the levels ($MUSIC)')
+    sub.add_parser('clean', help='remove the converted levels and their tiles from local/')
     args = ap.parse_args()
     set_assume_yes(args.yes)
     lix = args.lix.resolve()
     if args.cmd == 'doctor':
         deps.doctor(lix, args.modlem)
         return 0
-    if args.cmd != 'import':
+    if args.cmd not in ('import', 'clean'):
         ap.print_help()
         return 2
     if not (lix / 'data').is_dir():
         warn('%s does not look like a Lix folder (no data/), use --lix' % lix)
         return 2
+    if args.cmd == 'clean':
+        levels.clean(str(lix / 'local'))
+        return 0
+    if args.overtime <= 0:
+        warn('--overtime must be more than 0 seconds')
+        return 2
     disks, dos_dirs, temps = collect(args.inputs)
     try:
-        done = import_amiga(lix, disks) + import_dos(lix, dos_dirs, args)
+        themes, amiga_games = import_amiga(lix, disks)
+        dos_themes, xmas_dos = import_dos(lix, dos_dirs, args)
+        themes += dos_themes
+        converted, levels_ok = [], True
+        if not args.no_levels:
+            converted, levels_ok = import_levels(lix, amiga_games, xmas_dos, args)
     finally:
         for t in temps:
             t.cleanup()
-    if not done:
-        warn('No theme was made.')
+    if not themes and not converted:
+        warn('No theme was made and no level was converted.')
         return 1
     say()
-    say('Done. Menu themes: %s' % ', '.join(done))
-    say('In Lix: Options -> Graphics -> Menu theme, or start: lix --theme=%s' % done[0])
+    if themes:
+        say('Menu themes: %s' % ', '.join(themes))
+        say('    In Lix: Options -> Graphics -> Menu theme, or start: lix --theme=%s' % themes[0])
+    if converted:
+        say('Levels: %s' % ', '.join(levels.TITLES[s] for s in converted))
+        say('    In Lix: Single player -> orig-<game>; two-player levels: Local Battle -> orig-<game>')
     say('These files come from your own copy of the games. Keep them local.')
+    if not levels_ok:
+        warn('Some levels failed the check above; please report it.')
+        return 1
     return 0
 
 

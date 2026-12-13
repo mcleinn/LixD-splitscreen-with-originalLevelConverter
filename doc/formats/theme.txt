@@ -126,5 +126,5 @@ Converting themes from your own copy of the Amiga games
 -------------------------------------------------------
 
 If you own Amiga Lemmings or Oh No! More Lemmings, tools/originals/ contains
-a converter that builds themes from your own disk images. See
-tools/originals/README.txt.
+a converter that builds themes from your own disk images and converts the
+games' levels into Lix levels. See tools/originals/README.txt.
