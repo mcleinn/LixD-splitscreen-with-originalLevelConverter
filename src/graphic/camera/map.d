@@ -13,7 +13,11 @@ import std.range;
 import enumap;
 
 import basics.alleg5 : al_draw_filled_rectangle, al_draw_bitmap_region,
-                       al_draw_scaled_bitmap, Albit;
+                       al_draw_scaled_bitmap, Albit,
+                       ALLEGRO_TRANSFORM, al_copy_transform,
+                       al_get_current_transform, al_identity_transform,
+                       al_translate_transform, al_use_transform,
+                       al_get_clipping_rectangle, al_set_clipping_rectangle;
 import basics.help;
 import basics.topology;
 import opt = file.option.allopts;
@@ -33,6 +37,11 @@ private:
 
     Enumap!(CamSize, Camera) _cams;
     CamSize _chosenCam = CamSize.fullWidth;
+
+    // Split screen: Where our target rectangle starts on the screen.
+    // Without placeOnScreen(), we start at (0, 0) and don't clip.
+    Point _screenCorner;
+    bool _clipToTarget;
 
     // We have two ground torbits, because we must choose at their creation
     // whether we want nearest-neighbor scaling or blurry linear interpolation.
@@ -81,6 +90,18 @@ public:
         }
         bool isHoldScrolling() { return _isHoldScrolling; }
         float zoom() { return chosenCam.zoom; }
+        Point focus() { return chosenCam.focus; }
+    }
+
+    /*
+     * For split screen: Draw the camera with its top-left corner at (corner)
+     * on the screen, and don't draw anywhere outside of the camera's target
+     * rectangle. Mouse coordinates are then relative to (corner), too.
+     */
+    void placeOnScreen(in Point corner) pure nothrow @safe @nogc
+    {
+        _screenCorner = corner;
+        _clipToTarget = true;
     }
 
     const(Topology) topology() const pure nothrow @safe @nogc
@@ -182,7 +203,7 @@ private int borderUpperSideYl() const
 
 Point mouseOnTarget() const
 {
-    return hardware.mouse.mouseOnScreen
+    return hardware.mouse.mouseOnScreen - _screenCorner
         - Point(borderOneSideXl, borderUpperSideYl);
 }
 
@@ -225,14 +246,19 @@ private void calcEdgeScrolling(Camera cam)
         return;
 
     immutable a = edgeScrollSpeedForCurrentZoom();
-    immutable dxl = hardware.display.displayXl - 1;
-    immutable dyl = hardware.display.displayYl - 1;
+    // The cursor's area is the entire display, or, in split screen,
+    // the player's part of the screen, map and panel.
+    immutable Rect area = hardware.mouse.mouseArea;
+    immutable dx0 = area.x;
+    immutable dy0 = area.y;
+    immutable dxl = area.x + area.xl - 1;
+    immutable dyl = area.y + area.yl - 1;
 
     Point mov = Point(0, 0);
     with (hardware.mouse) {
-        if (mouseX == 0)   { mov -= .Point(a, 0); }
+        if (mouseX == dx0) { mov -= .Point(a, 0); }
         if (mouseX == dxl) { mov += .Point(a, 0); }
-        if (mouseY == 0)   { mov -= .Point(0, a); }
+        if (mouseY == dy0) { mov -= .Point(0, a); }
         if (mouseY == dyl) { mov += .Point(0, a); }
     }
     cam.focus = cam.focus + mov;
@@ -291,6 +317,26 @@ private void calcHoldScrolling(Camera cam)
 
 void drawCamera()
 {
+    if (! _clipToTarget) {
+        drawBorders(borderOneSideXl, borderUpperSideYl, chosenCam.targetLen);
+        drawCameraBorderless(chosenCam);
+        return;
+    }
+    // Translate rather than adding the corner to every drawing call below.
+    ALLEGRO_TRANSFORM oldTrans;
+    ALLEGRO_TRANSFORM trans;
+    al_copy_transform(&oldTrans, al_get_current_transform());
+    al_copy_transform(&trans, &oldTrans);
+    al_translate_transform(&trans, _screenCorner.x, _screenCorner.y);
+    int clipX, clipY, clipXl, clipYl;
+    al_get_clipping_rectangle(&clipX, &clipY, &clipXl, &clipYl);
+    scope (exit) {
+        al_use_transform(&oldTrans);
+        al_set_clipping_rectangle(clipX, clipY, clipXl, clipYl);
+    }
+    al_use_transform(&trans);
+    al_set_clipping_rectangle(_screenCorner.x, _screenCorner.y,
+        chosenCam.targetLen.x, chosenCam.targetLen.y);
     drawBorders(borderOneSideXl, borderUpperSideYl, chosenCam.targetLen);
     drawCameraBorderless(chosenCam);
 }

@@ -470,3 +470,26 @@ $keyboardKeyNumLock Num
 $windowAskNameTitle Lix
 $windowAskNameFirst Hallo und willkommen!
 $windowAskNameSecond Wie heißt du?
+
+// local battle: several mice on one computer, split screen
+$localBattleTitle Lokales Mehrspielerspiel|Vom Hauptmenü das lokale Mehrspielerspiel aufrufen:|Mehrere Mäuse an einem Computer, jeder Spieler mit eigenem Bildschirmteil.
+$localBattleBrowserTitle Lokales Mehrspielerspiel: Level wählen
+$localBattleNeedsTwoTeams Wähle ein Level für 2 oder mehr Spieler.
+$localBattleClaimTitle Lokales Mehrspielerspiel: Wer spielt mit?
+$localBattleClaimNext Spieler %d: Klicke mit deiner Maus oder deinem Touchpad.
+$localBattleClaimReady Spieler 1: Klicke auf Start, wenn alle bereit sind.
+$localBattleClaimTeams Bis zu %d Spieler können dieses Level hier spielen.
+$localBattleSpeedHint Drehe dein Mausrad oder klicke − und +, um die Geschwindigkeit deines Mauszeigers einzustellen.
+$localBattlePlayer Spieler %d
+$localBattleWaiting Wartet auf einen Klick
+$localBattleTouchpad Touchpad oder Stift
+$localBattleMouse Maus
+$localBattleSpeed Tempo:
+$localBattleRemove Entfernen
+$localBattleStartOver Neu beginnen
+$localBattleStart Start
+$localBattleExitToBrowser Zurück zur Levelwahl
+$localBattleWins %s gewinnt!
+$localBattleDraw Unentschieden!
+$localBattlePlayAgain Nochmal spielen
+$localBattleEndGame Spiel beenden

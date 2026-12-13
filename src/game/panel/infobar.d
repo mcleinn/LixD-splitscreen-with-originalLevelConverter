@@ -106,6 +106,18 @@ protected:
     {
         _targetDesc.text = formatTargetDesc();
         _fps.text = formatFPS();
+        /*
+         * A narrow bar (split screen) has no room for both texts. Then the
+         * description of the lix or gadget under the cursor wins: It's
+         * about the game, it's short-lived, and the FPS comes back after.
+         */
+        immutable float descEnd = _targetDesc.xg + gui.thickg
+            + _targetDesc.textRenderedXlg;
+        immutable float fpsStart = xlg - TextButton.textXFromLeft
+            - gui.thickg - _fps.textRenderedXlg - 10f;
+        if (_targetDesc.text.length > 0 && descEnd > fpsStart) {
+            _fps.text = "";
+        }
     }
 
     // Helper function to make children.

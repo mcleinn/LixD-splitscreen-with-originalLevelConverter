@@ -29,6 +29,13 @@ private:
     immutable Lang _lang; // translatable name for the options dialog
 
 public:
+    /*
+     * Options of the local battle are new. They should appear in the user
+     * file only after somebody has used the local battle. Other options
+     * always appear in the user file, even with their default value.
+     */
+    bool omitWhenDefault = false;
+
     this(string aKey, Lang aLang)
     {
         _userFileKey = aKey;
@@ -36,6 +43,7 @@ public:
     }
 
     final Lang lang() const pure nothrow @safe @nogc { return _lang; }
+    abstract bool isDefault() const;
 
     final void set(in SDLNode tag)
     {
@@ -99,6 +107,7 @@ protected:
     }
 
     override void revertToDefault() { _value = _defaultValue; }
+    override bool isDefault() const { return _value == _defaultValue; }
 }
 
 
@@ -176,6 +185,98 @@ protected:
     }
 
     override void revertToDefault() { _value = _defaultValue; }
+    override bool isDefault() const { return _value == _defaultValue; }
+}
+
+
+
+/*
+ * Pointing devices of the local battle (several mice on one computer).
+ * The first numClaimed entries are the devices of player 1, 2, ... from
+ * the latest local battle. All entries remember their device's speed.
+ * The key is hardware.mouse.rawDeviceKey, i.e., a Windows device path.
+ *
+ * In the user file: localBattleMice 2 "key1" 150 "key2" 100 "key3" 80
+ */
+struct LocalBattleMouse {
+    string deviceKey;
+    int speedPercent;
+}
+
+class UserOptionLocalBattleMice : AbstractUserOption {
+public:
+    int numClaimed;
+    LocalBattleMouse[] mice;
+
+    this(string aKey) { super(aKey, Lang.min); }
+
+    override bool isDefault() const { return mice.length == 0; }
+
+    // Remember (claimed) as the latest players, and remember all speeds.
+    void rememberClaimed(in LocalBattleMouse[] claimed)
+    {
+        LocalBattleMouse[] others = mice.filter!(m => ! claimed.canFind!(
+            c => c.deviceKey == m.deviceKey)).array;
+        mice = claimed.dup ~ others;
+        numClaimed = claimed.length.to!int;
+    }
+
+    int rememberedSpeedPercent(in string deviceKey, in int fallback) const
+    {
+        auto found = mice.find!(m => m.deviceKey == deviceKey);
+        return found.empty ? fallback : found[0].speedPercent;
+    }
+
+protected:
+    override void setImpl(in SDLNode tag)
+    {
+        revertToDefault();
+        if (tag.values.length == 0 || ! tag.values[0].canSpullInt) {
+            return;
+        }
+        for (size_t i = 1; i + 1 < tag.values.length; i += 2) {
+            if (! tag.values[i].canSpullString
+                || ! tag.values[i + 1].canSpullInt
+                || tag.values[i].spullString == ""
+            ) {
+                break;
+            }
+            mice ~= LocalBattleMouse(tag.values[i].spullString,
+                tag.values[i + 1].spullInt);
+        }
+        numClaimed = min(max(0, tag.values[0].spullInt), mice.length.to!int);
+    }
+
+    override void addValueTo(ref SDLNode tag) const
+    {
+        tag.values ~= SDLValue(numClaimed);
+        foreach (m; mice) {
+            tag.values ~= SDLValue(m.deviceKey);
+            tag.values ~= SDLValue(m.speedPercent);
+        }
+    }
+
+    override void revertToDefault()
+    {
+        mice = null;
+        numClaimed = 0;
+    }
+}
+
+unittest {
+    auto o = new UserOptionLocalBattleMice("test");
+    o.rememberClaimed([LocalBattleMouse("a", 100), LocalBattleMouse("b", 80)]);
+    o.rememberClaimed([LocalBattleMouse("c", 120), LocalBattleMouse("a", 90)]);
+    assert (o.numClaimed == 2);
+    assert (o.mice == [LocalBattleMouse("c", 120), LocalBattleMouse("a", 90),
+        LocalBattleMouse("b", 80)]);
+    assert (o.rememberedSpeedPercent("b", 100) == 80);
+    assert (o.rememberedSpeedPercent("x", 100) == 100);
+
+    auto o2 = new UserOptionLocalBattleMice("test");
+    o2.set(o.createTag);
+    assert (o2.numClaimed == 2);
+    assert (o2.mice == o.mice);
 }
 
 private:

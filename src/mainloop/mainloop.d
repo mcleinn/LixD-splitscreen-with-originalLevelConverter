@@ -20,6 +20,8 @@ import file.key.key;
 import hardware.display;
 import hardware.keyboard;
 import hardware.mousecur;
+import game.core.splittest;
+import mainloop.flowtest;
 import mainloop.topscrn.base;
 
 static import file.log;
@@ -37,6 +39,11 @@ public:
     this(in Cmdargs cmdargs)
     {
         auto args = cmdargs.fileArgs;
+        if (cmdargs.splitScreenSelfTest != "" && (cmdargs.multiMouse
+            || cmdargs.splitScreenSelfTest == "flow")
+        ) {
+            enableSplitScreenSelfTest(cmdargs.splitScreenSelfTest);
+        }
         screen = args.length == 0
             ? mainloop.topscrn.first.createFirstScreen()
             : mainloop.topscrn.first.createGameFromCmdargs(cmdargs);
@@ -56,7 +63,18 @@ public:
         catch (Throwable uncaught) {
             if (screen !is null)
                 screen.emergencySave();
-            file.log.showMessageBoxOnWindows(uncaught);
+            /*
+             * Log before the message box: Whoever kills a process that waits
+             * in the message box (e.g., a test that runs out of time) would
+             * otherwise lose the reason. The self-test has nobody to click.
+             */
+            file.log.log("Main loop: uncaught Throwable, terminating:");
+            foreach (thr; uncaught) {
+                file.log.logf("    %s:%d: %s", thr.file, thr.line, thr.msg);
+            }
+            if (! splitScreenSelfTestIsOn) {
+                file.log.showMessageBoxOnWindows(uncaught);
+            }
             file.log.logThenRethrowToTerminate(uncaught);
         }
         kill();
@@ -79,10 +97,19 @@ public:
         hardware.display .calc();
         hardware.mouse   .calc();
         hardware.keyboard.calc();
+        flowSelfTestBeforeInput(screen); // nop unless developer test
+        splitScreenSelfTestInjectInput(); // nop unless developer test
 
-        if (hardware.display.displayCloseWasClicked()
-            || shiftHeld && Key.byA5KeyId(ALLEGRO_KEY_ESCAPE).wasTapped
-        ) {
+        // Log why we exit: An exit without a reason in the log is a riddle.
+        if (hardware.display.displayCloseWasClicked()) {
+            file.log.log("Main loop: exit, the window was closed");
+            return true;
+        }
+        if (shiftHeld && Key.byA5KeyId(ALLEGRO_KEY_ESCAPE).wasTapped) {
+            file.log.log("Main loop: exit, Shift+Esc");
+            return true;
+        }
+        if (splitScreenSelfTestWantsExit) {
             return true;
         }
         gui.calc(); // Will also calc the screen that is registered as Elder
@@ -104,6 +131,7 @@ public:
             mouseCursor.draw();
         }
         hardware.sound.draw();
+        splitScreenSelfTestAfterDraw(); // nop unless developer test
         flip_display();
         takeScreenshot();
     }

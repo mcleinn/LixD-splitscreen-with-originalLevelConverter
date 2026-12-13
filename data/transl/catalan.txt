@@ -484,3 +484,26 @@ $keyboardKeyNumLock BloqNum
 $windowAskNameTitle Lix
 $windowAskNameFirst Salut i benvingut!
 $windowAskNameSecond Com et dius?
+
+// local battle: several mice on one computer, split screen
+$localBattleTitle Local Battle|From the main menu, go to the local battle:|Several mice on one computer, each player with an own part of the screen.
+$localBattleBrowserTitle Local Battle: Select level
+$localBattleNeedsTwoTeams Choose a level for 2 or more players.
+$localBattleClaimTitle Local Battle: Who plays?
+$localBattleClaimNext Player %d: Click with your mouse or touchpad.
+$localBattleClaimReady Player 1: Click Start when everybody is ready.
+$localBattleClaimTeams Up to %d players can play this level here.
+$localBattleSpeedHint Turn your wheel or click − and + to set the speed of your own cursor.
+$localBattlePlayer Player %d
+$localBattleWaiting Waiting for a click
+$localBattleTouchpad Touchpad or pen
+$localBattleMouse Mouse
+$localBattleSpeed Speed:
+$localBattleRemove Remove
+$localBattleStartOver Start over
+$localBattleStart Start
+$localBattleExitToBrowser Back to level selection
+$localBattleWins %s wins!
+$localBattleDraw Draw!
+$localBattlePlayAgain Play again
+$localBattleEndGame End this game

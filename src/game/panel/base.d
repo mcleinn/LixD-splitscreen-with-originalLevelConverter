@@ -36,7 +36,14 @@ public:
      */
     this(in View view, in int lixRequired)
     {
-        super(new Geom(0, 0, gui.screenXlg, gui.panelYlg, From.BOTTOM));
+        this(view, lixRequired,
+            new Geom(0, 0, gui.screenXlg, gui.panelYlg, From.BOTTOM));
+    }
+
+    // Split screen: A narrower panel below each player's part of the map.
+    this(in View view, in int lixRequired, Geom g)
+    {
+        super(g);
         _skillbar = new SkillBar(new Geom(0, 0, skillBarXl, ylg - 20,
             From.BOTTOM_LEFT), view);
         addChild(_skillbar);

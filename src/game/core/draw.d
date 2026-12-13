@@ -1,6 +1,7 @@
 module game.core.draw;
 
 import std.algorithm;
+import std.array : array;
 import std.conv; // replay sign
 import std.math; // sin, for replay sign
 import std.range : retro;
@@ -19,6 +20,7 @@ import graphic.cutbit; // replay sign
 import physics.gadget;
 import graphic.internal;
 import graphic.torbit;
+static import gui.context;
 import hardware.display;
 import hardware.music;
 import hardware.tharsis;
@@ -32,6 +34,27 @@ implGameDraw(Game game) { with (game)
     version (tharsisprofiling)
         auto zo = Zone(profiler, "game entire implGameDraw()");
     nurse.applyChangesToLand();
+    game.forEachSeat(() { game.drawOneSeat(); });
+    assert (_effect);
+    if (isSplitScreen) {
+        _effect.announceTo(_seats.map!(s => s.chat.console).array);
+    }
+    _effect.calc(); // --timeToLive, moves. No physics, so OK to calc here.
+    {
+        auto drata = TargetBitmap(al_get_backbuffer(theA5display));
+        game.drawSplitScreenSeams();
+        game.drawReplaySign();
+        game.drawTooltips();
+    }
+    game.ensureMusic();
+}}
+// end with(game), end implGameDraw()
+
+private:
+
+// Draw the currently selected seat's map view to its part of the screen.
+void drawOneSeat(Game game) { with (game)
+{
     {
         version (tharsisprofiling)
             auto zo2 = Zone(profiler, "game entire drawing to map");
@@ -57,9 +80,12 @@ implGameDraw(Game game) { with (game)
             _splatRuler.drawAboveLand(map.torbit);
         }
         assert (_effect);
-        _effect.draw(_chatArea.console);
-        _effect.calc(); // --timeToLive, moves. No physics, so OK to calc here.
-
+        if (isSplitScreen) {
+            _effect.drawDebris(); // implGameDraw announces to all seats
+        }
+        else {
+            _effect.draw(_chatArea.console);
+        }
         game.drawAllLixes();
 
         if (pan.splatRulerIsOn) {
@@ -68,11 +94,7 @@ implGameDraw(Game game) { with (game)
     }
     game.describeHoveredGadgetInPanel();
     game.drawMapToA5Display();
-    game.ensureMusic();
 }}
-// end with(game), end implGameDraw()
-
-private:
 
 void drawGadgets(Game game)
 {
@@ -94,7 +116,7 @@ void pingOwnGadgets(Game game)
 {
     if (game.cs.isPuzzle)
         return;
-    immutable remains = game._altickHighlightGoalsUntil - timerTicks;
+    immutable remains = game.seat.altickHighlightGoalsUntil - timerTicks;
     if (remains < 0) {
         return;
     }
@@ -216,13 +238,22 @@ private const(Gadget) bestGadgetToDescribeOrNull(Game game)
 void drawMapToA5Display(Game game)
 {
     auto drata = TargetBitmap(al_get_backbuffer(theA5display));
-    {
-        version (tharsisprofiling)
-            auto zo2 = Zone(profiler, "game draws map to screen");
-        game.map.drawCamera();
+    version (tharsisprofiling)
+        auto zo2 = Zone(profiler, "game draws map to screen");
+    game.map.drawCamera();
+}
+
+// Without a seam, two neighboring maps would look like one wide map.
+void drawSplitScreenSeams(Game game)
+{
+    if (! game.isSplitScreen) {
+        return;
     }
-    game.drawReplaySign();
-    game.drawTooltips();
+    immutable float th = gui.context.thicks;
+    foreach (seat; game._seats[1 .. $]) {
+        al_draw_filled_rectangle(seat.viewport.x - th, 0,
+            seat.viewport.x + th, gui.context.mapYls, color.gui.d);
+    }
 }
 
 void drawReplaySign(Game game)

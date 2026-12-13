@@ -13,15 +13,26 @@ protected:
 public:
     this()
     {
+        this(0, Lang.winAbortNetgameExitToLobby);
+    }
+
+    /*
+     * Local battle: (xCenterOffsetG) moves the window away from the screen
+     * center, into player 1's part of the screen. Only player 1 has the
+     * keyboard to open this, and only player 1's cursor operates menus.
+     * The other players' maps remain uncovered while the game goes on.
+     */
+    this(in float xCenterOffsetG, in Lang exitGameText)
+    {
         enum butXl = 180;
         enum butYl = 20;
-        super(new Geom(0, -gui.panelYlg / 2, butXl + 40, 110, From.CENTER),
-            Lang.winAbortNetgameTitle.transl);
+        super(new Geom(xCenterOffsetG, -gui.panelYlg / 2, butXl + 40, 110,
+            From.CENTER), Lang.winAbortNetgameTitle.transl);
         _resume = new TextButton(new Geom(0, 40, butXl, butYl, From.TOP));
         _resume.text = Lang.winAbortNetgameContinuePlaying.transl;
         _resume.hotkey = KeySet(opt.keyPause.value, opt.keyGameExit.value);
         _exitGame = new TextButton(new Geom(0, 70, butXl, butYl, From.TOP));
-        _exitGame.text = Lang.winAbortNetgameExitToLobby.transl;
+        _exitGame.text = exitGameText.transl;
         _exitGame.hotkey = opt.keyMenuDelete.value;
         addChildren(_resume, _exitGame);
     }

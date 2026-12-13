@@ -96,6 +96,7 @@ public:
         if (_number == i)
             return;
         _number = i;
+        mediumLabelSmall(false);
         if (_number == skillInfinity) {
             largeLabel.text = "\u221E"; // lemniscate
             mediumLabel.text = "";
@@ -108,12 +109,33 @@ public:
             largeLabel.number = _number;
             mediumLabel.text = "";
         }
+        /*
+         * Narrow buttons, e.g., in a split-screen panel, can be too narrow
+         * for the usual font. Labels would abbreviate the number to ".".
+         * Rather print it smaller: The count matters more than its size.
+         */
+        if (largeLabel.shortened) {
+            largeLabel.text = "";
+            mediumLabel.number = _number;
+        }
+        if (mediumLabel.shortened) {
+            mediumLabelSmall(true);
+        }
         else if (number == 0) {
             largeLabel.text = "";
             mediumLabel.text = "";
             on = false;
         }
         reqDraw();
+    }
+
+    // Fonts come from the C library, thus @trusted. Label.font won't throw.
+    private void mediumLabelSmall(in bool small) nothrow @trusted
+    {
+        try {
+            mediumLabel.font = small ? djvuS : djvuM;
+        }
+        catch (Exception) {}
     }
 
     Style style() const pure nothrow @safe @nogc { return _style; }

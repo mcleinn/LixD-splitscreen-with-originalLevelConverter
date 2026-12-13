@@ -11,8 +11,10 @@ import optional;
 import basics.cmdargs;
 static import file.option.allopts;
 import file.replay;
+import game.argscrea;
 import mainloop.topscrn.other;
 import mainloop.topscrn.game;
+import mainloop.topscrn.localbat;
 import mainloop.topscrn.base;
 import menu.repmatch;
 
@@ -38,7 +40,22 @@ TopLevelScreen createGameFromCmdargs(in Cmdargs cmdargs)
     if (! matcher.mayCreateGame) {
         throw new Exception("Level or replay isn't playable.");
     }
-    const args = matcher.argsToCreateGame;
+    auto args = cmdargs.multiMouse && cmdargs.fileArgs.length == 1
+        && matcher.replay.empty
+        /*
+         * The argument is a level, or a replay without plies. Start the
+         * game with a fresh replay as from the level browser: That has
+         * all players of a multiplayer level and allows a local battle.
+         */
+        ? ArgsToCreateGame(matcher.argsToCreateGame.level,
+            matcher.argsToCreateGame.levelFilename, no!(immutable Replay))
+        : matcher.argsToCreateGame;
+    if (cmdargs.multiMouse && args.loadedReplay.empty
+        && args.level.intendedNumberOfPlayers >= 2
+    ) {
+        // A local battle: Afterwards, show its outcome, then its browser.
+        return new LocalBattleGameScreen(args);
+    }
     return new SingleplayerGameScreen(args, args.loadedReplay.empty
         ? AfterGameGoTo.singleBrowser : AfterGameGoTo.replayBrowser);
 }

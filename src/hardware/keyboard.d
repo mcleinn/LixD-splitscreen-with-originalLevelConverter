@@ -4,6 +4,12 @@ module hardware.keyboard;
  * Phyu mouse first, then keyboard. During updating the keyboard, we read
  * the keyboard by Allegro 5, and also the mouse by hardware.mouse.
  * Mouse buttons may be mapped as hotkeys.
+ *
+ * Multi-mouse mode: There is only one keyboard, it belongs to mouse player 0.
+ * While another mouse player is selected, all keyboard keys read as not
+ * pressed, but mouse-button hotkeys read that other player's buttons.
+ * Thus, code that runs once per mouse player can't fire keyboard hotkeys
+ * more than once.
  */
 
 import std.algorithm;
@@ -105,6 +111,27 @@ void deinitialize()
     }
 }
 
+/*
+ * Developer self-test only: Ignore the real keyboard, see
+ * injectSyntheticKey(). Call any time before the first calc().
+ */
+void enableSyntheticKeyboardInput() { _synthetic = true; }
+
+// Self-test only. Call after calc(). Press or release one keyboard key.
+void injectSyntheticKey(in int a5KeyId, in bool down)
+in { assert (_synthetic); }
+do {
+    KeyHistory* h = &_kbHist[a5KeyId];
+    if (down && h.isHeldForAlticks == 0) {
+        h.wasTapped = true;
+        h.isHeldForAlticks = 1;
+    }
+    else if (! down && h.isHeldForAlticks > 0) {
+        h.wasReleased = true;
+        h.isHeldForAlticks = 0;
+    }
+}
+
 void calc()
 {
     foreach (ref stat; _kbHist) stat.resetTappedAndReleased;
@@ -124,6 +151,7 @@ private: // ########################################################## :private
 // ############################################################################
 
 ALLEGRO_EVENT_QUEUE* _queue;
+bool _synthetic;
 bool _backspace;
 string _bufferUTF8;
 KeyHistory[Key.firstInvalidKeyboardKey] _kbHist;
@@ -136,7 +164,9 @@ static assert (ALLEGRO_KEY_MAX <= Key.firstInvalidKeyboardKey,
 const(KeyHistory) historyOf(in Key k) nothrow @safe @nogc
 {
     final switch (k.type) {
-        case Key.Type.keyboardKey: return _kbHist[k.keyboardKey];
+        case Key.Type.keyboardKey:
+            return keyboardBelongsToCurrentMousePlayer
+                ? _kbHist[k.keyboardKey] : KeyHistory.init;
         case Key.Type.mouseButton: return _mbHist[k.mouseButton];
         case Key.Type.mouseWheelDirection:
             return _whHist[k == Key.wheelUp ? 1 : 2];
@@ -145,8 +175,14 @@ const(KeyHistory) historyOf(in Key k) nothrow @safe @nogc
 
 bool eitherIsHeld(in int idA, in int idB) nothrow @safe @nogc
 {
-    return _kbHist[idA].isHeldForAlticks > 0
-        || _kbHist[idB].isHeldForAlticks > 0;
+    return keyboardBelongsToCurrentMousePlayer
+        && (_kbHist[idA].isHeldForAlticks > 0
+        ||  _kbHist[idB].isHeldForAlticks > 0);
+}
+
+bool keyboardBelongsToCurrentMousePlayer() nothrow @safe @nogc
+{
+    return currentMousePlayer == 0;
 }
 
 void fetchStatsFromAllegro()
@@ -154,6 +190,9 @@ void fetchStatsFromAllegro()
     ALLEGRO_EVENT event;
     while(al_get_next_event(_queue, &event))
     {
+        if (_synthetic) {
+            continue;
+        }
         if (event.type == ALLEGRO_EVENT_KEY_DOWN) {
             _kbHist[event.keyboard.keycode].wasTapped = true;
         }

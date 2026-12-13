@@ -28,6 +28,8 @@ Extra switches for interactive mode:
     --resol=800x600         run windowed at given resolution
     --fullscreen            use software fullscreen (good Alt+Tab)
     --hardfull=1600x900     use hardware fullscreen at given resolution
+    --multimouse            experimental: one cursor per mouse, Windows only
+    --multimouse=150,80     same, with speed percent per player
 
 These start Lix as a pure command-line tool, they don't create a window:
 
@@ -123,3 +125,83 @@ lix --coverage replays/mypack/rank1
     This verifies all replays for rank 1, and lists all rank-1 levels that
     you haven't covered with any replay. It won't list uncovered rank-2 levels
     because you didn't verify any level from the rank-2 level directory.
+
+Local Battle (main menu)
+------------------------
+
+Windows only: Several mice or touchpads on one computer, split screen.
+No command-line switch is necessary. In the main menu, choose Local Battle,
+then a multiplayer level (levels/network/, 2 or more players). Each player
+claims a pointing device by clicking with it: player 1 first, then player 2.
+Each player sets the speed of the own cursor with the own wheel or with the
+own row's - and + buttons. Player 1 starts the game. Afterwards, the
+outcome screen shows the ranking and offers to play again or to choose
+another level. Lix remembers the devices and speeds in user/options.sdl
+(localBattleMice, keyed by device path; touchpads without a device handle
+get the key "touchpad-or-pen-without-device-handle") and pre-fills the
+claim screen when the same devices are connected. Up to 3 players can
+claim devices if the window is wide enough (about 3 x 380 GUI units, e.g.,
+1920x800) and the level has 3 teams. The game reads the devices separately
+only from the claim screen until you leave to the level browser; the
+browser and all other menus use the usual single mouse.
+
+lix --multimouse
+----------------
+
+Experimental, Windows only, a developer switch for the local battle.
+Start in interactive mode with two mouse players. Each pointing device
+(mouse, touchpad) gets its own cursor, read via Windows Raw Input.
+The first device that you move or click becomes player 1, the next
+distinct device becomes player 2. Player 1 controls the menus and
+singleplayer games as the single mouse normally does. Player 2 has a
+tinted cursor.
+
+Local battle: Start a multiplayer level (2 or more intended players) from
+the level browser or from the command line, e.g.,
+
+    lix --multimouse levels/network/2p/geoo/chasing.txt
+
+The screen splits into side-by-side views, one per mouse player, each with
+its own map view and its own skill panel. Player 1 controls the first team
+(red), player 2 the second team (blue). Each player scrolls, zooms, chooses
+skills, assigns to own lixes, and nukes independently. Rules are as in a
+network game: no pause, no speed change, no rewind. Teams beyond the
+number of mouse players have nobody to control them. The keyboard belongs
+to player 1: Keyboard hotkeys act on player 1's panel and view only.
+Esc asks whether to quit. Watching a loaded replay is not split.
+
+While Lix is the active window, the system cursor stays hidden and
+confined to the Lix window. Use Alt+Tab to leave Lix.
+
+Raw input is unaccelerated, thus the speed may differ from the usual mouse.
+The mouse speed option applies to all players. Optionally, add a percentage
+per player: --multimouse=150,80 makes player 1 faster and player 2 slower
+than the default 100. Give more than two percentages for up to 4 players.
+
+Lix logs device discovery, player assignment, and a summary per second
+to user/log.txt.
+
+lix --multimouse --splitscreen-selftest level.txt
+-------------------------------------------------
+
+Developer-only. Runs a scripted self-test of the local split-screen battle
+for about 10 seconds, then exits. The real mice and keyboard are ignored,
+and the system cursor is neither hidden nor confined. The script feeds
+synthetic input to the mouse players, writes CHECK lines with PASS/FAIL
+to user/log.txt, and saves screenshots as export/splitselftest-*.png.
+
+    --splitscreen-selftest       or =play: choose skills, scroll, assign,
+                                 click an opponent's lix, open and close
+                                 the exit dialog
+    --splitscreen-selftest=end   both players nuke at once, the game ends,
+                                 the outcome screen appears
+    --splitscreen-selftest=flow  without --multimouse and without a level:
+                                 main menu, Local Battle, browser, claim
+                                 screen with synthetic devices, two games,
+                                 outcome screens, back to the main menu.
+                                 This test saves the claimed synthetic
+                                 devices into user/options.sdl; back up
+                                 that file before, restore it after.
+
+Use a multiplayer level for the split screen; a singleplayer level tests
+the ordinary single view.

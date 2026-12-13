@@ -98,6 +98,9 @@ private:
 
     int _overtimeInPhyusToAnnounce; // keep at 0 if nothing to announce
 
+    // Split screen: Every local player's team is loud, not only _localStyle.
+    Style[] _furtherLoudStyles;
+
 public:
     // Usually, _localStyle remains constant after construction.
     // In solobattle and as observer, _localStyle can change.
@@ -118,6 +121,11 @@ public:
     void localStyle(in Style s) pure nothrow @safe @nogc
     {
         _localStyle = s;
+    }
+
+    void treatAsLocalToo(in Style s)
+    {
+        _furtherLoudStyles ~= s;
     }
 
     bool nothingGoingOn() const
@@ -277,13 +285,26 @@ public:
 
     void draw(Console console)
     {
+        drawDebris();
+        announceTo(console is null ? [] : [console]);
+    }
+
+    void drawDebris()
+    {
         _debris.each!(a => a.draw());
-        if (_overtimeInPhyusToAnnounce != 0 && console !is null) {
+    }
+
+    // Split screen: Each player has a console. Print to all at once.
+    void announceTo(Console[] consoles)
+    {
+        if (_overtimeInPhyusToAnnounce != 0 && consoles.length > 0) {
             immutable int seconds
                 = _overtimeInPhyusToAnnounce / phyusPerSecondAtNormalSpeed;
-            console.add(format("%s %d:%02d.",
-                Lang.netGameOvertimeNukeIn.transl,
-                seconds / 60, seconds % 60));
+            foreach (console; consoles) {
+                console.add(format("%s %d:%02d.",
+                    Lang.netGameOvertimeNukeIn.transl,
+                    seconds / 60, seconds % 60));
+            }
             _overtimeInPhyusToAnnounce = 0; // don't print again on next draw
         }
     }
@@ -298,7 +319,8 @@ private:
 
     bool isLocal(in Name pa) const pure nothrow @nogc
     {
-        return pa.owner == _localStyle;
+        return pa.owner == _localStyle
+            || _furtherLoudStyles.canFind(pa.owner);
     }
 
     enum AddResult : bool {

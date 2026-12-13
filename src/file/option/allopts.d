@@ -132,6 +132,10 @@ UserOptionFilename editorLastDirHatch;
 UserOptionFilename editorLastDirGoal;
 UserOptionFilename editorLastDirHazard;
 
+// Local battle, see menu.localbat. Not in the user file before first use.
+UserOptionFilename localBattleLastLevel;
+UserOptionLocalBattleMice localBattleMice;
+
 UserOption!KeySet
     keyScroll,
     keyPriorityInvert,
@@ -326,6 +330,13 @@ do {
     editorLastDirHatch = newOpt("editorLastDirHatch", Lang.addHatch, dirImages);
     editorLastDirGoal = newOpt("editorLastDirGoal", Lang.addGoal, dirImages);
     editorLastDirHazard = newOpt("editorLastDirHazard", Lang.addHazard, dirImages);
+
+    localBattleLastLevel = newOpt("localBattleLastLevel", dirLevelsNetwork);
+    localBattleLastLevel.omitWhenDefault = true;
+    localBattleMice = new UserOptionLocalBattleMice("localBattleMice");
+    localBattleMice.omitWhenDefault = true;
+    _optvecLoad["localBattleMice"] = localBattleMice;
+    _optvecSave ~= localBattleMice;
 
     void newSkillKey(Ac ac, int singleKey)
     {

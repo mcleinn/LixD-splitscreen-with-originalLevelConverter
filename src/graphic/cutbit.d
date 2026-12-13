@@ -168,8 +168,10 @@ public:
 
     // This should only be used by the mouse cursor, which draws even on top
     // of the gui torbit. Rotation, mirroring, and scaling is not offered.
+    // (tint) is for the extra cursors of multi-mouse mode.
     void drawToCurrentAlbitNotTorbit(in Point targetCorner,
-        in int xf = 0, in int yf = 0) const
+        in int xf = 0, in int yf = 0,
+        in Alcol tint = Alcol(1, 1, 1, 1)) const
     {
         if (! bitmap || xf < 0 || xf >= _cutting.xfs
                      || yf < 0 || yf >= _cutting.yfs
@@ -184,8 +186,12 @@ public:
             max(-targetCorner.x, 0), max(-targetCorner.y, 0));
         scope (exit)
             albitDestroy(sprite);
-        al_draw_bitmap(sprite, max(0, targetCorner.x),
-                               max(0, targetCorner.y), 0);
+        if (tint == Alcol(1, 1, 1, 1))
+            al_draw_bitmap(sprite, max(0, targetCorner.x),
+                                   max(0, targetCorner.y), 0);
+        else
+            al_draw_tinted_bitmap(sprite, tint, max(0, targetCorner.x),
+                                                max(0, targetCorner.y), 0);
     }
 
 private:

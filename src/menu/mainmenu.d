@@ -15,6 +15,7 @@ import menu.menubg;
 import net.versioning;
 
 static import basics.globals;
+static import hardware.mouse; // Local battle needs several mice.
 static import hardware.sound; // ...to warn about errors initializing audio.
                               // Maybe redesign into displaying the logfile?
 
@@ -22,6 +23,7 @@ class MainMenu : MenuWithBackground {
 private:
     TextButton _single;
     TextButton _network;
+    TextButton _localBattle; // null on platforms without several mice
     TextButton _replays;
     TextButton _options;
     TextButton _exit;
@@ -35,6 +37,7 @@ public:
     @property const pure nothrow @safe @nogc {
         bool gotoSingle()  { return _single .execute; }
         bool gotoNetwork() { return _network.execute; }
+        bool gotoLocalBattle() { return _localBattle && _localBattle.execute; }
         bool gotoReplays() { return _replays.execute; }
         bool gotoOptions() { return _options.execute; }
         bool exitProgram() { return _exit  .execute; }
@@ -45,7 +48,8 @@ public:
         enum ylBelowBottomButton = 100;
         super(new Geom(0, 0,
             butXlg     + butSpg * 2,
-            butYlg * 4 + butSpg * 4 + Window.titleYlg + ylBelowBottomButton,
+            butYlg * numRows + butSpg * numRows
+                + Window.titleYlg + ylBelowBottomButton,
             Geom.From.CENTER),
             basics.globals.nameOfTheGame);
         addButtons();
@@ -54,20 +58,33 @@ public:
     }
 
 private:
+    static int numRows() pure nothrow @safe @nogc
+    {
+        return hardware.mouse.multiMouseAvailable ? 5 : 4;
+    }
+
     void addButtons()
     {
         TextButton buttextHeight(Geom.From from, in float height)
         {
             float heightg = Window.titleYlg + butSpg + height*(butYlg+butSpg);
+            immutable bool half = from != Geom.From.TOP;
             return new TextButton(new Geom(
-                height == 2 ? butSpg : 0,        heightg,
-                height == 2 ? butSlg : butXlg,   butYlg, from));
+                half ? butSpg : 0,        heightg,
+                half ? butSlg : butXlg,   butYlg, from));
         }
+        // The local battle gets its own row below the network game.
+        immutable int below = numRows - 4;
         _single  = buttextHeight(Geom.From.TOP,       0);
         _network = buttextHeight(Geom.From.TOP,       1);
-        _replays = buttextHeight(Geom.From.TOP_LEFT , 2);
-        _options = buttextHeight(Geom.From.TOP_RIGHT, 2);
-        _exit    = buttextHeight(Geom.From.TOP,       3);
+        _replays = buttextHeight(Geom.From.TOP_LEFT , 2 + below);
+        _options = buttextHeight(Geom.From.TOP_RIGHT, 2 + below);
+        _exit    = buttextHeight(Geom.From.TOP,       3 + below);
+        if (hardware.mouse.multiMouseAvailable) {
+            _localBattle = buttextHeight(Geom.From.TOP, 2);
+            _localBattle.text = Lang.localBattleTitle.transl;
+            addChild(_localBattle);
+        }
         _single .text = Lang.browserSingleTitle.transl;
         _network.text = Lang.winLobbyTitle.transl;
         _replays.text = Lang.browserReplayTitle.transl;

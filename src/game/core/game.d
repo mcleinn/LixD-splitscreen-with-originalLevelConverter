@@ -18,8 +18,10 @@ public import basics.cmdargs; // Runmode;
 public import game.core.view;
 
 import core.time;
+import std.algorithm : all, min;
 import std.conv; // float to int in prepare nurse
 import std.exception;
+import std.format;
 import std.range;
 
 import enumap;
@@ -39,8 +41,10 @@ import game.core.calc;
 import game.core.chatarea;
 import game.core.draw;
 import game.core.scrstart;
+import game.core.seat;
 import game.core.speed;
 import game.core.splatrul;
+import game.core.splittest;
 import game.core.tooltip;
 import game.effect;
 import game.exitwin;
@@ -51,6 +55,7 @@ import game.tweaker.tweaker;
 import graphic.camera.mapncam;
 import gui;
 import hardware.display; // fps for framestepping speed
+static import hardware.mouse;
 import hardware.music;
 import hardware.sound;
 import level.level;
@@ -64,19 +69,23 @@ public:
 
 package:
     /*
+     * Each Seat has a map and a panel, see game.core.seat. Usually, there
+     * is one Seat. map() and pan() return those of the currently selected
+     * Seat. Split screen selects each Seat in turn via forEachSeat().
+     *
      * The map does not hold the referential level image, that's
      * in cs.land and cs.lookup. Instead, the map loads a piece
      * of that land, blits gadgets and lixes on it, and blits the
      * result to the screen. It is both a renderer and a camera.
      */
-    MapAndCamera map;
+    Seat[] _seats;
+    int _seatNr;
 
     InteractiveNurse nurse;
     EffectManager _effect; // never null, never the NullEffectSink
     RichClient _netClient; // null unless playing/observing multiplayer
 
     long altickLastPhyu;
-    long _altickHighlightGoalsUntil; // starts at 0, which means don't highl.
 
     // When we have time-shifted away from the server, we set this variable,
     // and let the physics update function gradually pay back this dept.
@@ -92,7 +101,6 @@ package:
     Ply[] undispatchedAssignments;
 
     ReallyExitWindow modalWindow;
-    Panel pan;
     TooltipLine _panelExplainer;
     TooltipLine _mapClickExplainer;
     Tweaker _tweaker; // Never null, but often hidden
@@ -103,6 +111,7 @@ package:
 
 private:
     Phyu _setLastPhyuToNowLastCalled = Phyu(-1);
+    bool _wantSplitScreen; // decided before the replay exists, see view()
 
 public:
     enum ticksNormalSpeed = ticksPerSecond / phyusPerSecondAtNormalSpeed;
@@ -118,6 +127,11 @@ public:
     do {
         level = args.level;
         _replayWasRecentlyLoadedFromDisk = ! args.loadedReplay.empty;
+        // Watching a loaded replay stays solotestBattle: Nobody can play.
+        _wantSplitScreen = args.loadedReplay.empty
+            && level.intendedNumberOfPlayers >= 2
+            && hardware.mouse.multiMouse
+            && hardware.mouse.numMousePlayers >= 2;
         if (args.loadedReplay.empty) {
             commonConstructor(generateFreshReplay(some(args.levelFilename)));
         }
@@ -149,7 +163,21 @@ public:
             gui.rmElder(anElder);
             anElder = null;
         }
-        rmElderAndNull(pan);
+        if (nurse && isSplitScreen) {
+            foreach (seat; _seats) {
+                hardware.mouse.setMousePlayerAreaToWholeDisplay(
+                    seat.mousePlayer);
+            }
+            hardware.mouse.selectMousePlayer(0);
+        }
+        foreach (seat; _seats) {
+            rmElderAndNull(seat.pan);
+            rmElderAndNull(seat.chat);
+            if (seat.map) {
+                seat.map.dispose();
+                seat.map = null;
+            }
+        }
         rmElderAndNull(_panelExplainer);
         rmElderAndNull(_mapClickExplainer);
         rmElderAndNull(_tweaker);
@@ -162,10 +190,6 @@ public:
             nurse.dispose();
             nurse = null;
         }
-        if (map) {
-            map.dispose();
-            map = null;
-        }
     }
 
     bool gotoMainMenu() const pure nothrow @safe @nogc { return _gotoMainMenu;}
@@ -176,6 +200,12 @@ public:
     }
 
     const(Replay) replay() const { return nurse.constReplay; }
+
+    // For the outcome of a local battle: Each tribe's score, unsorted.
+    Score[] scoresOfAllTribes() const
+    {
+        return nurse.scores.array;
+    }
 
     auto loseOwnershipOfRichClient()
     {
@@ -201,7 +231,12 @@ public:
         return cs.isBattle ? "battle" : "puzzle";
     }
 
-    void work() { implGameCalc(this); }
+    void work()
+    {
+        splitScreenSelfTestBeforeGameCalc(this); // nop unless developer test
+        implGameCalc(this);
+        splitScreenSelfTestAfterGameCalc(this);
+    }
     void calc() { /* Empty, really a hack, we decide in work() */ }
 
     // We always draw ourselves.
@@ -217,6 +252,45 @@ package:
         // This is (1/lag) * 1 second. No lag => displayFPS == ticksPerSecond.
         return (ticksPerSecond + 1) * ticksPerSecond
             /  (displayFps     + 1) / ticksNormalSpeed;
+    }
+
+    inout(Seat) seat() inout pure nothrow @safe @nogc
+    {
+        return _seats[_seatNr];
+    }
+
+    inout(MapAndCamera) map() inout pure nothrow @safe @nogc
+    {
+        return _seats.length ? seat.map : null;
+    }
+
+    inout(Panel) pan() inout pure nothrow @safe @nogc
+    {
+        return _seats.length ? seat.pan : null;
+    }
+
+    bool isSplitScreen() const pure nothrow @safe @nogc
+    {
+        return view.isSplitScreen;
+    }
+
+    /*
+     * Run (dg) once for each Seat with that Seat selected: map, pan,
+     * localStyle, and in split screen also the mouse player. Afterwards,
+     * select again what was selected before.
+     */
+    void forEachSeat(scope void delegate() dg)
+    {
+        immutable oldSeatNr = _seatNr;
+        immutable oldMousePlayer = hardware.mouse.currentMousePlayer;
+        scope (exit) {
+            selectSeat(oldSeatNr);
+            hardware.mouse.selectMousePlayer(oldMousePlayer);
+        }
+        foreach (int i; 0 .. _seats.len) {
+            selectSeat(i);
+            dg();
+        }
     }
 
     bool isMouseOnLand() const nothrow @safe @nogc
@@ -278,7 +352,8 @@ package:
     View view() const pure nothrow @safe @nogc
     {
         assert (nurse && nurse.constReplay, "call view() after replay init");
-        return createView(nurse.constReplay.numPlayers, _netClient);
+        return createView(nurse.constReplay.numPlayers, _netClient,
+            _wantSplitScreen);
     }
 
     void setLastPhyuToNow()
@@ -287,13 +362,16 @@ package:
         if (_effect) {
             _effect.deleteAfter(nurse.now);
         }
-        if (pan) {
+        forEachSeat(() {
+            if (! pan) {
+                return;
+            }
             pan.show(nurse.now, localTribe, level.ploder,
                 cs.isOvertimeRunning, cs.overtimeRemainingInPhyus);
             foreach (sc; nurse.scores) {
                 pan.update(sc);
             }
-        }
+        });
         if (nurse.updatesSinceZero == 0 && _setLastPhyuToNowLastCalled != 0) {
             hardware.sound.playLoud(Sound.LETS_GO);
         }
@@ -314,6 +392,7 @@ private:
         nurse = new InteractiveNurse(level, rp, _effect);
         // After the nurse has been created here, this.view() works.
 
+        initializeSeats();
         initializePanel();
         initializeMapAndRepEdit();
         initializeConsole();
@@ -322,9 +401,7 @@ private:
         setLastPhyuToNow();
     }
 
-    enum playtestStyles = [
-        Style.red, Style.blue, Style.yellow, Style.green,
-        Style.purple, Style.orange, Style.black, Style.grey ];
+    // playtestStyles: See game.core.seat, the local battle needs them, too.
 
     Replay generateFreshReplay(Optional!Filename levelFilename)
     {
@@ -337,7 +414,9 @@ private:
             rp.permu = Permu(iota(PlNr(0), numPl).array);
             for (PlNr i = PlNr(0); i < numPl; ++i) {
                 Profile p;
-                p.name = opt.userName;
+                // Split screen: Tell the local players apart on the board.
+                p.name = _wantSplitScreen
+                    ? localBattlePlayerName(i) : opt.userName;
                 p.style = numPl > 1 && i < playtestStyles.len
                     ? playtestStyles[i] : Style.garden;
                 rp.addPlayer(PlNr(i), p);
@@ -371,24 +450,77 @@ private:
             .drop(uniform(0, rp.players.length.to!int)).front.style;
     }
 
+    void initializeSeats()
+    in {
+        assert (nurse);
+        assert (_seats.length == 0);
+    }
+    do {
+        if (! isSplitScreen) {
+            _seats = [ new Seat ];
+            _seats[0].style = localStyle;
+            _seats[0].viewport = Rect(0, 0,
+                gui.screenXls.to!int, gui.screenYls.to!int);
+            return;
+        }
+        // Seat i controls PlNr(i) from generateFreshReplay. Further teams
+        // have nobody to control them. Further mouse players are idle.
+        immutable numSeats = min(hardware.mouse.numMousePlayers,
+            nurse.constReplay.numPlayers);
+        foreach (i, vp; splitScreenViewports(numSeats,
+            gui.screenXls.to!int, gui.screenYls.to!int).enumerate!int
+        ) {
+            auto seat = new Seat;
+            seat.mousePlayer = i;
+            seat.style = nurse.constReplay.players[i.toPlNr].style;
+            seat.viewport = vp;
+            _seats ~= seat;
+            _effect.treatAsLocalToo(seat.style);
+            hardware.mouse.setMousePlayerArea(i, vp);
+        }
+        selectSeat(0);
+    }
+
+    void selectSeat(in int nr)
+    {
+        _seatNr = nr;
+        if (isSplitScreen) {
+            _effect.localStyle = seat.style;
+            hardware.mouse.selectMousePlayer(seat.mousePlayer);
+        }
+    }
+
     void initializePanel()
     in {
         assert (nurse);
         assert (nurse.constReplay);
         assert (level);
-        assert (pan is null);
+        assert (_seats.all!(s => s.pan is null));
         assert (_panelExplainer is null);
         assert (_mapClickExplainer is null);
         assert (_tweaker is null);
     }
     do {
-        pan = new Panel(view, level.required);
-        foreach (player; nurse.constReplay.players) {
-            pan.add(player.style, player.name);
-        }
-        gui.addElder(pan);
+        forEachSeat(() {
+            seat.pan = ! isSplitScreen ? new Panel(view, level.required)
+                : new Panel(view, level.required, new Geom(
+                    seat.viewport.x / gui.stretchFactor, 0,
+                    seat.viewport.xl / gui.stretchFactor, panelYlg,
+                    From.BOTTOM_LEFT));
+            foreach (player; nurse.constReplay.players) {
+                pan.add(player.style, player.name);
+            }
+            // Split screen: The GUI root can't calc the panels, it knows
+            // only one mouse player at a time. game.core.calc calcs them.
+            if (isSplitScreen) {
+                gui.addDrawingOnlyElder(pan);
+            }
+            else {
+                gui.addElder(pan);
+            }
+        });
         setLastPhyuToNow(); // to fill skills, needed for highlightFirstSkill
-        pan.chooseLeftmostSkill();
+        forEachSeat(() { pan.chooseLeftmostSkill(); });
 
         _panelExplainer = new TooltipLine(new Geom(0, panelYlg,
             screenXlg - Tweaker.suggestedTweakerXlg, 20, From.BOTTOM_RIGHT));
@@ -412,22 +544,42 @@ private:
 
     void initializeMapAndRepEdit()
     in {
-        assert (map is null);
+        assert (_seats.all!(s => s.map is null));
     }
     do {
-        immutable mapXls = gui.screenXls.to!int;
-        immutable mapYls = (gui.screenYls - gui.panelYls).to!int;
-        immutable tweXls
-            = (Tweaker.suggestedTweakerXlg * gui.context.stretchFactor).to!int;
-        map = new MapAndCamera(cs.land, enumap.enumap(
-            MapAndCamera.CamSize.fullWidth, Point(mapXls, mapYls),
-            MapAndCamera.CamSize.withTweaker, Point(mapXls - tweXls, mapYls)));
-        this.centerCameraOnHatchAverage();
+        forEachSeat(() {
+            immutable mapXls = seat.viewport.xl;
+            immutable mapYls = (gui.screenYls - gui.panelYls).to!int;
+            immutable tweXls = (Tweaker.suggestedTweakerXlg
+                * gui.context.stretchFactor).to!int;
+            seat.map = new MapAndCamera(cs.land, enumap.enumap(
+                MapAndCamera.CamSize.fullWidth, Point(mapXls, mapYls),
+                MapAndCamera.CamSize.withTweaker,
+                Point(mapXls - tweXls, mapYls)));
+            if (isSplitScreen) {
+                map.placeOnScreen(seat.viewport.topLeft);
+            }
+            this.centerCameraOnHatchAverage();
+        });
     }
 
     void initializeConsole()
     {
         assert (! _chatArea);
+        if (isSplitScreen) {
+            // One console atop each player's map: Announcements like the
+            // overtime must reach every player. Nobody can chat, there is
+            // no network. _chatArea is the first seat's for code that
+            // expects one console.
+            foreach (seat; _seats) {
+                seat.chat = new ChatArea(new Geom(
+                    seat.viewport.x / gui.stretchFactor, 0,
+                    seat.viewport.xl / gui.stretchFactor, 0), null);
+                gui.addElder(seat.chat);
+            }
+            _chatArea = _seats[0].chat;
+            return;
+        }
         _chatArea = new ChatArea(new Geom(0, 0, gui.screenXlg, 0),
             _netClient);
         gui.addElder(_chatArea);

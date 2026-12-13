@@ -36,6 +36,26 @@ void initialize(in Cmdargs cmdargs)
         file.log.initialize(); // Even without init, you may call log methods.
 
         initializeEverythingExceptLogfileAndDisplay(cmdargs.mode);
+        if (cmdargs.mode == Runmode.INTERACTIVE && cmdargs.multiMouse) {
+            import std.algorithm : clamp;
+            static import hardware.mouse;
+            // Before the display exists: Mouse init hooks into the display.
+            hardware.mouse.enableMultiMouse(
+                clamp(cast(int) cmdargs.multiMouseSpeedPercents.length,
+                    2, hardware.mouse.maxMousePlayers),
+                cmdargs.multiMouseSpeedPercents);
+        }
+        if (cmdargs.mode == Runmode.INTERACTIVE
+            && cmdargs.splitScreenSelfTest != ""
+            && (cmdargs.multiMouse || cmdargs.splitScreenSelfTest == "flow")
+        ) {
+            // The flow test starts with the single mouse, as without
+            // --multimouse, and enters multi-mouse mode from the menu.
+            static import hardware.keyboard;
+            static import hardware.mouse;
+            hardware.mouse.enableSyntheticMouseInput();
+            hardware.keyboard.enableSyntheticKeyboardInput();
+        }
         if (cmdargs.mode == Runmode.INTERACTIVE) {
             // This initializes tiles, GUI context, many other things.
             changeResolutionBasedOnCmdargsThenUserFile(cmdargs);

@@ -3,6 +3,7 @@ module game.core.calc;
 import optional;
 
 import file.option;
+import file.language;
 import game.core.assignee;
 import game.core.game;
 import game.core.active;
@@ -34,7 +35,10 @@ void implGameCalc2(Game game) { with (game)
     }
     else if (keyGameExit.wasTapped) {
         if (game.view.askBeforeExitingGame) {
-            modalWindow = new ReallyExitWindow();
+            modalWindow = game.isSplitScreen ? new ReallyExitWindow(
+                (_seats[0].viewport.center.x - gui.screenXls / 2)
+                    / gui.stretchFactor, Lang.localBattleEndGame)
+                : new ReallyExitWindow();
             addFocus(game.modalWindow);
         }
         else {
@@ -42,12 +46,19 @@ void implGameCalc2(Game game) { with (game)
         }
     }
     else {
-        auto underCursor = game.findUnderCursor(game.pan.chosenSkill);
-        game.calcPassive(underCursor);
-        if (game.view.canAssignSkills) {
-            game.calcNukeButton();
-        }
-        game.calcClicksIntoMap(underCursor);
+        // Input once per seat, physics once per frame. Split screen: Only
+        // the first seat reads the keyboard, see hardware.keyboard.
+        game.forEachSeat(() {
+            if (game.isSplitScreen) {
+                game.pan.calc(); // The GUI root doesn't calc split panels.
+            }
+            auto underCursor = game.findUnderCursor(game.pan.chosenSkill);
+            game.calcPassive(underCursor);
+            if (game.view.canAssignSkills) {
+                game.calcNukeButton();
+            }
+            game.calcClicksIntoMap(underCursor);
+        });
         game.dispatchTweaks(); // Not yet impl'ed: feed into net
         game.maybeUpdatePhysics();
         game.considerToEndGame();

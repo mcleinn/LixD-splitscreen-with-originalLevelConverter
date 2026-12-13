@@ -59,6 +59,9 @@ public:
         _theElder = null;
     }
 
+    // For the developer self-test, it finds the buttons to click in here.
+    final inout(IRoot) elderForSelfTest() inout { return _theElder; }
+
     // Some defaults that nearly every child will want >_>
     const pure nothrow @safe @nogc {
         bool proposesToExitApp() { return false; }

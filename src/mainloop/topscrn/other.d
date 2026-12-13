@@ -12,6 +12,7 @@ import game.argscrea;
 import game.core.game;
 import mainloop.topscrn.base;
 import mainloop.topscrn.game;
+import mainloop.topscrn.localbat;
 import hardware.music;
 import level.level;
 import menu.askname;
@@ -45,6 +46,7 @@ public:
     {
         with (_menu) return gotoSingle
             || gotoNetwork
+            || gotoLocalBattle
             || gotoReplays
             || gotoOptions
             || exitProgram;
@@ -59,6 +61,7 @@ public:
     {
         return _menu.gotoSingle ? new BrowserSingleScreen()
             : _menu.gotoNetwork ? new LobbyScreen()
+            : _menu.gotoLocalBattle ? new BrowserLocalBattleScreen()
             : _menu.gotoReplays ? new BrowserReplayScreen()
             : _menu.gotoOptions ? new OptionsMenuScreen()
             : crashInsteadOfReturningAny!TopLevelScreen;

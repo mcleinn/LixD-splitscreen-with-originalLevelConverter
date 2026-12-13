@@ -73,6 +73,9 @@ void writeKnownOptionsTo(ref typeof(fileOptions.openForWriting()) f)
 {
     auto o = f.lockingTextWriter;
     foreach (opt; _optvecSave) {
+        if (opt.omitWhenDefault && opt.isDefault) {
+            continue;
+        }
         if (opt is screenType) {
             o.put("// screenMode 0: windowed, user-defined window size\n"
                 ~ "// screenMode 1: software fullscreen, automatic resol.\n"

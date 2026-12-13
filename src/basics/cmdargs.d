@@ -35,6 +35,7 @@ private void writeHelp()
         "--resol=800x600        run windowed at the given resolution\n",
         "--fullscreen           use software fullscreen mode (good Alt+Tab)\n",
         "--hardfull=1600x900    use hardware fullscreen at given resolution\n",
+        "--multimouse[=150,80]  experimental: 2 mice, 2 cursors (Windows only)\n",
         "--image level.txt      export all given levels as images\n",
         "--verify replay.txt    verify all given replays for solvability\n",
         "--verify replaydir     verify all replays in all given directories\n",
@@ -61,6 +62,11 @@ public:
 
     int  wantResolutionX;
     int  wantResolutionY;
+
+    bool  multiMouse; // experimental, Windows only, see doc/cmdargs.txt
+    int[] multiMouseSpeedPercents; // may be shorter than the player count
+    // Developer-only, "" = off, else the scenario, see doc/cmdargs.txt
+    string splitScreenSelfTest;
 
     private string[] badSwitches;
     Filename[] fileArgs;
@@ -176,6 +182,8 @@ private:
         immutable vrf   = "--verify=";
         immutable resol = "--resol=";
         immutable hardf = "--hardfull=";
+        immutable multi = "--multimouse=";
+        immutable split = "--splitscreen-selftest";
 
         if (arg == "--version") {
             versionAndExit = true;
@@ -214,6 +222,29 @@ private:
         else if (arg.startsWith(hardf)) {
             parseWantResolution(arg, hardf);
             forceHardwareFullscreen = true;
+        }
+        else if (arg == split) {
+            splitScreenSelfTest = "play";
+        }
+        else if (arg.startsWith(split ~ "=")
+            && [ "play", "end", "flow" ].canFind(arg[split.length + 1 .. $])
+        ) {
+            splitScreenSelfTest = arg[split.length + 1 .. $];
+        }
+        else if (arg == "--multimouse") {
+            multiMouse = true;
+        }
+        else if (arg.startsWith(multi)) {
+            multiMouse = true;
+            try {
+                multiMouseSpeedPercents = arg[multi.length .. $]
+                    .splitter(',').map!(s => s.to!int).array;
+            }
+            catch (Exception e) {
+                badSwitches ~= arg;
+            }
+            if (multiMouseSpeedPercents.any!(p => p <= 0))
+                badSwitches ~= arg;
         }
         else {
             badSwitches ~= arg;

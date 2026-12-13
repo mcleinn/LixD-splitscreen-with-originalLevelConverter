@@ -55,7 +55,8 @@ void calcPassive(
         : Arrows.none);
 
     if (game.pan.highlightGoalsExecute) {
-        game._altickHighlightGoalsUntil = timerTicks + ticksPerSecond * 3 / 2;
+        game.seat.altickHighlightGoalsUntil
+            = timerTicks + ticksPerSecond * 3 / 2;
     }
 }}
 
