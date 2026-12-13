@@ -8,6 +8,7 @@
 See README.txt next to this script. Everything is written below local/ in
 the Lix folder, which git ignores: menu themes into local/themes/<game>/,
 converted levels into local/levels/ with their tiles in local/images/orig/,
+the games' tunes as modules into local/music/orig-<game>/,
 the games' files and raw level records into local/originals/<game>/.
 """
 import argparse
@@ -19,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lixoriginals import amiga, deps, dos, levelconv, levels, levelsrc, menutheme  # noqa: E402
+from lixoriginals import amiga, deps, dos, levelconv, levels, levelsrc, menutheme, music  # noqa: E402
 from lixoriginals.util import ImportError_, say, set_assume_yes, warn  # noqa: E402
 
 # Amiga games: which file names identify a disk, and where the menu font is.
@@ -218,15 +219,24 @@ def level_options(args):
 
 
 def import_levels(lix, amiga_games, xmas_dos, args):
-    """Convert the levels of the identified Amiga games. Returns (games, ok)."""
+    """Convert the levels and tunes of the identified Amiga games.
+    Returns (games with levels, games with tunes, ok)."""
     games = {key: levelsrc.GameFiles(key, files) for key, files in amiga_games.items()
              if key in levelsrc.SOURCES}
+    lv, mu, ok = [], [], True
     if not games:
-        return [], True
-    say()
-    say('Converting levels:')
-    dos_recs = levels.match_dos(games, xmas_dos)
-    return levels.run(str(lix / 'local'), games, dos_recs, level_options(args))
+        return lv, mu, ok
+    if not args.no_levels:
+        say()
+        say('Converting levels:')
+        dos_recs = levels.match_dos(games, xmas_dos)
+        lv, ok = levels.run(str(lix / 'local'), games, dos_recs, level_options(args))
+    if not args.no_music:
+        say()
+        say('Converting tunes:')
+        mu, mok = music.run(str(lix / 'local'), games)
+        ok = ok and mok
+    return lv, mu, ok
 
 
 def main():
@@ -257,7 +267,9 @@ def main():
                      help='one-way walls: drop, or draw their arrows without effect (default: %(default)s)')
     imp.add_argument('--no-level-music', action='store_true',
                      help='do not write the original tune into the levels ($MUSIC)')
-    sub.add_parser('clean', help='remove the converted levels and their tiles from local/')
+    imp.add_argument('--no-music', action='store_true',
+                     help='do not convert the tunes into modules (local/music/)')
+    sub.add_parser('clean', help='remove the converted levels, tiles and tunes from local/')
     args = ap.parse_args()
     set_assume_yes(args.yes)
     lix = args.lix.resolve()
@@ -281,14 +293,12 @@ def main():
         themes, amiga_games = import_amiga(lix, disks)
         dos_themes, xmas_dos = import_dos(lix, dos_dirs, args)
         themes += dos_themes
-        converted, levels_ok = [], True
-        if not args.no_levels:
-            converted, levels_ok = import_levels(lix, amiga_games, xmas_dos, args)
+        converted, tunes, levels_ok = import_levels(lix, amiga_games, xmas_dos, args)
     finally:
         for t in temps:
             t.cleanup()
-    if not themes and not converted:
-        warn('No theme was made and no level was converted.')
+    if not themes and not converted and not tunes:
+        warn('No theme was made and nothing was converted.')
         return 1
     say()
     if themes:
@@ -297,6 +307,9 @@ def main():
     if converted:
         say('Levels: %s' % ', '.join(levels.TITLES[s] for s in converted))
         say('    In Lix: Single player -> orig-<game>; two-player levels: Local Battle -> orig-<game>')
+    if tunes:
+        say('Tunes: %s' % ', '.join(levels.TITLES[s] for s in tunes))
+        say('    Each converted level plays its original tune.')
     say('These files come from your own copy of the games. Keep them local.')
     if not levels_ok:
         warn('Some levels failed the check above; please report it.')

@@ -5,7 +5,8 @@ Writes, below the output root (Lix's local/ folder):
     levels/network/2p/orig-<game>/<id>-<title>.txt    two-player levels
     levels/.../_conversion-report.X.txt               what was converted how
     images/orig/<game>/...                            tiles and gadgets
-    images/orig/_manifest.X.txt                       every file written here
+    images/orig/_manifest.X.txt                       every file written here,
+                                                      the tunes (music.py) included
 
 Level files name their tiles by game-relative names (orig/...), so Lix finds
 them through its local/ overlay. Standard library only.
@@ -21,11 +22,17 @@ PROVENANCE = 'images/orig/_provenance.X.txt'
 EXPECTED = {'lemmings': 140, 'ohno': 110, 'xmas1991': 4, 'xmas1992': 4}
 
 
+MUSIC_FOLDERS = {'orig-lemmings': 'lemmings', 'orig-ohno': 'ohno'}   # orig-xmas: both demos
+TOPS = ('images', 'levels', 'music')
+
+
 def source_of(rel):
     """The game a written file belongs to, or None for shared files."""
     parts = rel.split('/')
     if parts[0] == 'images' and len(parts) > 3 and parts[1] == 'orig':
         return parts[2] if parts[2] in levelsrc.SOURCES else None
+    if parts[0] == 'music':
+        return MUSIC_FOLDERS.get(parts[1]) if len(parts) > 2 else None
     for p in parts[1:-1]:
         if p.startswith('orig-') and p[5:] in levelsrc.SOURCES:
             return p[5:]
@@ -204,8 +211,8 @@ def remove_files(root, rels):
     dirs = set()
     n = 0
     for rel in rels:
-        if rel.startswith('/') or '..' in rel.split('/') or rel.split('/')[0] not in ('images', 'levels'):
-            continue      # the manifest only ever lists files below images/ and levels/
+        if rel.startswith('/') or '..' in rel.split('/') or rel.split('/')[0] not in TOPS:
+            continue      # the manifest only ever lists files below images/, levels/, music/
         p = _path(root, rel)
         if os.path.isfile(p):
             os.remove(p)
@@ -216,8 +223,8 @@ def remove_files(root, rels):
             d = os.path.dirname(d)
     for d in sorted(dirs, key=lambda s: -s.count('/')):
         p = _path(root, d)
-        if os.path.isdir(p) and not os.listdir(p) and d not in (
-                'images', 'levels', 'levels/single', 'levels/network', 'levels/network/2p'):
+        if os.path.isdir(p) and not os.listdir(p) and d not in TOPS + (
+                'levels/single', 'levels/network', 'levels/network/2p'):
             os.rmdir(p)
     return n
 
@@ -231,19 +238,25 @@ def write_manifest(root, rels):
         f.write(text)
 
 
-def write_outputs(root, files, done):
+def write_outputs(root, files, done, tops=('images', 'levels'), protect=False):
     """Write changed files; remove files of an earlier run of the same games
-    that this run no longer makes. Other games' files stay."""
+    below (tops) that this run no longer makes. Other files stay listed.
+    protect: don't overwrite a file that the manifest doesn't list (e.g. the
+    user's own); such files are returned in (skipped) and not listed."""
     old = set(read_manifest(root))
-    keep = {r for r in old if source_of(r) not in done and r != MANIFEST}
-    stale = sorted(r for r in old - set(files) - {MANIFEST} if source_of(r) in done)
+    stale = sorted(r for r in old - set(files) - {MANIFEST}
+                   if r.split('/')[0] in tops and source_of(r) in done)
+    keep = old - set(stale) - {MANIFEST}
     if stale:
         remove_files(root, stale)
-    written = 0
+    written, skipped = 0, []
     for rel in sorted(files):
         p = _path(root, rel)
         data = files[rel]
         if os.path.exists(p):
+            if protect and rel not in old:
+                skipped.append(rel)
+                continue
             with open(p, 'rb') as f:
                 if f.read() == data:
                     continue
@@ -251,17 +264,19 @@ def write_outputs(root, files, done):
         with open(p, 'wb') as f:
             f.write(data)
         written += 1
-    write_manifest(root, keep | set(files))
+    write_manifest(root, keep | (set(files) - set(skipped)))
+    if protect:
+        return written, len(stale), skipped
     return written, len(stale)
 
 
 def clean(root):
     rels = read_manifest(root)
     if not rels:
-        say('No converted levels in %s (no %s).' % (root, MANIFEST))
+        say('Nothing converted in %s (no %s).' % (root, MANIFEST))
         return 0
     n = remove_files(root, rels + [MANIFEST])
-    say('Removed %d converted files (levels and their tiles) from %s.' % (n, root))
+    say('Removed %d converted files (levels, tiles, tunes) from %s.' % (n, root))
     return n
 
 

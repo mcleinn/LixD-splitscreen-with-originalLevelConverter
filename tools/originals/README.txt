@@ -13,14 +13,16 @@ that you own and makes local Lix content from them:
                                    the two-player levels (Lemmings, Oh No!),
                                    converted to Lix, for Local Battle
     local/images/orig/<game>/      the tiles and gadgets of these levels
+    local/music/orig-<game>/       the games' tunes as modules (.it), named
+                                   as the levels' $MUSIC lines name them
     local/originals/<game>/files/  the game's files, as read from the disks
     local/originals/<game>/levels/ the game's levels as raw 2048-byte records
                                    (DOS .LVL layout)
 
 Lix contains no original data, and this tool contains only code and file
 format knowledge. Everything it writes goes into the folder local/, which
-git ignores. Lix finds the files there as if they were in its own levels/
-and images/ folders. Keep them there: Don't commit, share, or upload
+git ignores. Lix finds the files there as if they were in its own levels/,
+images/ and music/ folders. Keep them there: Don't commit, share, or upload
 anything that this tool writes, nor screenshots of it. The games are
 copyrighted.
 
@@ -38,7 +40,7 @@ contain any of these. Pass all disks of a game in the same run: Lemmings has
 the menu picture and the levels on disk 2 and the menu font and the music
 rules on disk 1.
 
-Levels are converted from the Amiga versions only. The DOS Xmas Lemmings
+Levels and tunes are converted from the Amiga versions only. The DOS Xmas Lemmings
 1991 demo has two levels that the Amiga demo lacks; they are converted as
 well if you pass the DOS demo together with the Amiga demo of the same year
 (they use its graphics). The DOS games' other levels stay raw records.
@@ -73,7 +75,9 @@ Run from the Lix folder (or pass --lix <Lix folder>). On systems where
 The tool prints what it made, e.g. "Lemmings: 120 one-player, 20 two-player",
 and checks every level it wrote: each tile that a level names must exist,
 every level must have a hatch and a goal, every two-player level two goals.
-If a check fails, it says so and exits with status 1.
+Every module it writes is checked for a consistent file structure. If a
+check fails, it says so and exits with status 1. The whole import takes
+about half a minute.
 
 Then start Lix:
 
@@ -117,11 +121,14 @@ Options of `import':
     --oneway MODE         drop: one-way walls are left out (default);
                           overlay: their arrows are drawn, without effect
     --no-level-music      don't write the original tune into the levels
+    --no-music            don't convert the tunes into modules
 
-Running it again replaces the themes and levels with fresh ones; the output
-is the same for the same input. A run with fewer games keeps the levels of
-the other games. To remove all converted levels and their tiles (themes and
-local/originals/ stay):
+Running it again replaces the themes, levels and tunes with fresh ones; the
+output is the same for the same input. A run with fewer games keeps the
+levels and tunes of the other games. The tool never replaces a file in
+local/music/ that it didn't write itself: it warns and keeps yours. To remove
+all converted levels, their tiles, and the converted tunes (themes, your own
+music files, and local/originals/ stay):
 
     python tools/originals/lix-originals.py clean
 
@@ -175,10 +182,83 @@ Known differences from the original games:
     is an assumption that fits the levels, not proven.
   - The original level order isn't kept; see the file names above.
 
-Music: each level names the tune that the original plays in it, e.g.
-$MUSIC orig-lemmings/cancan. Lix plays local/music/orig-lemmings/cancan.*
-if that file exists, else random music as before. The conversion of the
-games' tunes is being finished and isn't part of this tool yet.
+Music
+-----
+
+Each converted level names the tune that the original plays in it, e.g.
+$MUSIC orig-lemmings/cancan. In that level, Lix plays a file
+local/music/orig-lemmings/cancan.<ext> if there is one, else random music.
+
+Converted tunes: `import' converts the tunes of the Amiga games into Impulse
+Tracker modules under exactly these names: 22 of Lemmings (21 level tunes and
+the intro tune, intro.it, which no level uses), 6 of Oh No! More Lemmings, and
+rudi, jb, kw of the Christmas demos (orig-xmas/; the 1991 demo has rudi only).
+The notes, instruments, pitches and tempo come from the games' own files and
+the original player's rules. The samples are stored four times oversampled,
+so that Lix's module player sounds like the linear interpolation of PC players
+of Amiga music; this makes each file about 1 MB (0.5-1.7 MB). Each module's
+volume is set from the peak of a model of the original player, so that all
+tunes play about equally loud.
+
+Modules play with an Amiga-style stereo mix by default, like recordings of
+Amiga music: each side gets part of the other side. To hear the hard
+left/right panning of the Amiga's four voices instead, set
+musicAmigaStereo false in user/options.sdl (see doc/cmdargs.txt).
+
+Known limits: tim4, beastI and tenlemmings differ in places from reference
+recordings made with an Amiga music player; the cause isn't known. The intro
+tune and the Christmas tunes haven't been compared with any reference.
+
+Your own recordings: the soundtrack isn't included, and local/ is
+git-ignored. If you have recordings of the soundtrack (e.g. MP3s), give each
+the name of its tune and put it next to the modules, e.g.
+local/music/orig-lemmings/cancan.mp3. Lix plays .ogg, .opus, .flac, .wav,
+.mp3 and the modules .it, .xm, .s3m, .mod. If several files have the same
+name, Lix prefers .ogg, .opus, .flac, .wav, .mp3, then .it, .xm, .s3m, .mod
+(doc/formats/level.txt): a recording beats the converted module of the same
+name. The files in local/music/ also take part in Lix's random choice of
+music for other levels. Don't share these files either.
+
+The tunes and the first level that plays each one. Lemmings cycles through
+its 17 level tunes from Fun 1 on (Fun 18 plays cancan again, and so on);
+four levels with a pre-drawn picture have their own tune. Oh No! More
+Lemmings cycles through 6 tunes from Tame 1. The two-player levels follow
+the same cycle from their own first level.
+
+    orig-lemmings/cancan      Fun 1  (the can-can from Offenbach's
+                                      Orpheus in the Underworld)
+    orig-lemmings/lemming1    Fun 2
+    orig-lemmings/tim2        Fun 3
+    orig-lemmings/lemming2    Fun 4
+    orig-lemmings/tim8        Fun 5
+    orig-lemmings/tim3        Fun 6
+    orig-lemmings/tim5        Fun 7
+    orig-lemmings/doggie      Fun 8
+    orig-lemmings/tim6        Fun 9
+    orig-lemmings/lemming3    Fun 10
+    orig-lemmings/tim7        Fun 11
+    orig-lemmings/tim9        Fun 12
+    orig-lemmings/tim1        Fun 13
+    orig-lemmings/tim10       Fun 14
+    orig-lemmings/tim4        Fun 15
+    orig-lemmings/tenlemmings Fun 16
+    orig-lemmings/mountain    Fun 17
+    orig-lemmings/beastI      Fun 22     (pre-drawn picture)
+    orig-lemmings/menace      Tricky 14  (pre-drawn picture)
+    orig-lemmings/awesome     Taxing 15  (pre-drawn picture)
+    orig-lemmings/beastII     Mayhem 22  (pre-drawn picture)
+    orig-ohno/tune1           Tame 1
+    orig-ohno/tune2           Tame 2
+    orig-ohno/tune3           Tame 3
+    orig-ohno/tune5           Tame 4
+    orig-ohno/tune6           Tame 5
+    orig-ohno/tune4           Tame 6
+    orig-xmas/rudi            Xmas 1991 and 1992, level 1 (1991: every level)
+    orig-xmas/jb              Xmas 1992, level 2
+    orig-xmas/kw              Xmas 1992, level 3
+
+Each _conversion-report.X.txt lists the tune of every level ([music]). The
+two levels that only the DOS version of the 1991 demo has get no tune.
 
 What comes from where
 ---------------------
@@ -209,6 +289,13 @@ program (`Code', or the Christmas demos' `demo', which is unpacked from its
 Imploder compression on the fly). Code: lixoriginals/levels.py,
 levelsrc.py, levelconv.py, imploder.py.
 
+Tunes: the tune files named in the tune table of `leveldata', their
+instruments (8SVX files named in its instrument table, unpacked where the
+games packed them), the table's position from the music routine in the game
+program, and for Lemmings' intro the tune inside disk 1's `main' with the
+sample bank `noises'. Code: lixoriginals/music.py, tunefmt.py, tuneconv.py,
+tunepeak.py, itfile.py.
+
 The theme format is documented in doc/formats/theme.txt.
 
 Troubleshooting
@@ -227,5 +314,5 @@ The tool reports problems per input and continues with the others. Typical:
                                         a release that the level conversion
                                         doesn't know; themes still work
 
-In Lix, user/log.txt shows how the theme loaded (lines starting with "Theme")
-and which tiles a level couldn't find.
+In Lix, user/log.txt shows how the theme loaded (lines starting with "Theme"),
+which tiles a level couldn't find, and which music file plays ("Music:").
