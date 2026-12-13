@@ -22,6 +22,7 @@ module game.core.splittest;
 import std.algorithm;
 import std.conv;
 import std.format;
+import std.math : abs;
 import std.range;
 
 import basics.help : len;
@@ -37,6 +38,7 @@ import game.core.view;
 import game.panel.nuke;
 import gui;
 import net.phyu;
+import net.style;
 import physics.tribe;
 
 static import hardware.display;
@@ -94,7 +96,8 @@ void splitScreenSelfTestAfterDraw()
         _screenshotLabel = "9-after-game";
     }
     if (_tick == _exitAtTick
-        || _tick > (_scenario == "flow" ? watchdogTicksFlow : watchdogTicks)
+        || _tick > (_scenario == "flow" ? watchdogTicksFlow
+                    : _scenario == "carry" ? watchdogTicksCarry : watchdogTicks)
     ) {
         logf("Selftest: exit at tick %d (%s)", _tick,
             _tick == _exitAtTick ? "script done" : "watchdog");
@@ -102,6 +105,11 @@ void splitScreenSelfTestAfterDraw()
     }
     if (_scenario == "end" && _gameTicks > 0
         && _tick - _lastGameTick == 150
+    ) {
+        _exitAtTick = _tick + 1;
+    }
+    if (_scenario == "carry" && _gamesSeen >= 2
+        && _tick - _lastGameTick == 120
     ) {
         _exitAtTick = _tick + 1;
     }
@@ -137,11 +145,20 @@ void splitScreenSelfTestAfterGameCalc(Game game)
         return;
     }
     logNewPlies(game);
+    logFirstSpawns(game);
+    if (_scenario == "carry") {
+        logAllSpawns(game);
+    }
+    if (_scenario == "end" && game.level.nukeNeedsAll) {
+        judgeLastVote(game);
+    }
     if (game.gotoMainMenu) {
         say("game ends after phyu %d, view %s, trophy of local tribe %s",
             game.nurse.now, game.view, game.halfTrophyOfLocalTribe);
+        _savedInGame = null;
         foreach (sc; game.nurse.scores) {
             say("score %s", sc);
+            _savedInGame[sc.style] = sc.lixSaved.raw;
         }
     }
 }
@@ -157,16 +174,25 @@ void splitScreenSelfTestBeforeGameCalc(Game game)
         _lastGame = game;
         _gameTicks = 0;
         _pliesLogged = 0;
+        _spawns = null;
+        _checkedSpawns = false;
+        _allSpawnsLogged = null;
         ++_gamesSeen;
     }
     ++_gameTicks;
     _lastGameTick = _tick;
+    if (_gameTicks == 1) {
+        logGoalsHatchesAndFlags(game);
+    }
     logNewPlies(game);
     if (_scenario == "end") {
         scriptEnd(game, _gameTicks);
     }
     else if (_scenario == "flow") {
         scriptFlowGame(game, _gamesSeen, _gameTicks);
+    }
+    else if (_scenario == "carry") {
+        scriptCarry(game, _gamesSeen, _gameTicks);
     }
     else {
         scriptPlay(game, _gameTicks);
@@ -179,6 +205,7 @@ private: //////////////////////////////////////////////////////////////////////
 
 enum watchdogTicks = 60 * 10 + 30;
 enum watchdogTicksFlow = 60 * 12;
+enum watchdogTicksCarry = 60 * 16; // two short games
 
 struct SyntheticMouse {
     Point pos;
@@ -197,6 +224,12 @@ SyntheticMouse[hardware.mouse.maxMousePlayers] _ins;
 struct SyntheticKey { int a5KeyId; bool down; }
 SyntheticKey[] _keys; // to inject during the next tick
 size_t _pliesLogged;
+struct Spawn { Style style; int phyu; }
+Spawn[] _spawns; // the first lixes of every tribe, in order of spawning
+bool _checkedSpawns;
+int[Style] _allSpawnsLogged; // carry scenario: lixes logged per tribe
+int[Style] _savedInGame; // lix saved per tribe in the last finished game
+bool _lastVoteJudged;
 Game _lastGame; // to tell games apart, never dereferenced
 int _gamesSeen;
 
@@ -267,6 +300,57 @@ void logNewPlies(Game game)
                 ply.skill, ply.toWhom.id, ply.toWhom.owner));
     }
     _pliesLogged = plies.length;
+}
+
+// Log the first two lixes of every tribe. Without #SPAWN_IN_TURNS, the
+// first lixes of all tribes should spawn at the same phyu. With it, they
+// should come in the order of game.cs.spawnTurns, one per spawn interval.
+// We judge the first lix of every tribe: the play script ends early.
+void logFirstSpawns(Game game)
+{
+    const tribes = game.cs.tribes.playerTribes.array;
+    immutable int n = tribes.len;
+    if (n < 2 || _spawns.len >= 2 * n) {
+        return;
+    }
+    foreach (tribe; tribes) {
+        immutable int seen = _spawns.count!(s => s.style == tribe.style)
+            .to!int;
+        foreach (int id; seen .. min(tribe.lixlen, 2)) {
+            const lix = tribe.lixvec[id];
+            // Exact for the newest lix, even if we advanced several phyus.
+            immutable int at = id + 1 == tribe.lixlen
+                ? tribe.previousSpawn.front : game.nurse.now;
+            _spawns ~= Spawn(tribe.style, at);
+            say("spawn: %s lix %d at phyu %d, now at foot %s, facing %s",
+                tribe.style, id, at, lix.foot,
+                lix.facingLeft ? "left" : "right");
+        }
+    }
+    // Tribes are visited in style order, but we want the order of time.
+    _spawns.sort!((a, b) => a.phyu < b.phyu, SwapStrategy.stable);
+    if (_spawns.len < n || _checkedSpawns) {
+        return;
+    }
+    _checkedSpawns = true;
+    immutable int si = game.level.spawnint;
+    bool pass = true;
+    if (game.level.spawnInTurns) {
+        foreach (int k; 0 .. n) {
+            pass = pass && _spawns[k].style == game.cs.spawnTurns[k]
+                && _spawns[k].phyu == _spawns[0].phyu + k * si;
+        }
+    }
+    else {
+        foreach (int k; 0 .. n) {
+            pass = pass && _spawns[k].phyu == _spawns[0].phyu;
+        }
+    }
+    say("CHECK first lix of each player %s (#SPAWN_IN_TURNS %d, turns %s,"
+        ~ " spawn interval %d): %s",
+        _spawns[0 .. n].map!(s => format!"%s@%d"(s.style, s.phyu)).join(" "),
+        game.level.spawnInTurns, game.cs.spawnTurns, si,
+        pass ? "PASS" : "FAIL");
 }
 
 void moveToMapCenter(Game game, int seatNr)
@@ -670,6 +754,10 @@ void scriptEnd(Game game, in int t)
                 seat.mousePlayer, centerOf(nukes[0]));
         }
     }
+    if (game.level.nukeNeedsAll) {
+        scriptEndByVotes(game, t);
+        return;
+    }
     clickAt(iota(n).array, 10, t);
     clickAt(iota(n).array, 14, t);
     if (t == 18) {
@@ -682,6 +770,182 @@ void scriptEnd(Game game, in int t)
         immutable nukes = game.replay.allPlies.count!(p => p.isNuke);
         say("CHECK %d nukes in replay for %d seats: %s", nukes, n,
             nukes == n ? "PASS" : "FAIL");
+    }
+}
+
+/*
+ * #NUKE_NEEDS_ALL: Seat 0 double-clicks its nuke button first. That must
+ * only register a vote. Later, the other seats double-click: The last vote
+ * must start the nuke for everybody in the phyu of that vote.
+ */
+void scriptEndByVotes(Game game, in int t)
+{
+    immutable int n = game._seats.len;
+    clickAt([0], 10, t);
+    clickAt([0], 14, t);
+    scriptTouchpad(game, t);
+    if (t == 40) {
+        const voted = game.cs.tribes.playerTribes
+            .filter!(tr => tr.hasVotedForNuke).map!(tr => tr.style).array;
+        immutable nukers = game.cs.tribes.playerTribes
+            .count!(tr => tr.hasNuked);
+        say("CHECK one vote of %d: votes from %s, tribes nuking %d,"
+            ~ " exploders assigned %s, overtime %s: %s", n, voted, nukers,
+            game.cs.nukeIsAssigningExploders, game.cs.isOvertimeRunning,
+            voted.length == 1 && nukers == 0
+            && ! game.cs.nukeIsAssigningExploders ? "PASS" : "FAIL");
+        _screenshotLabel = "1-one-vote";
+    }
+    // The others vote when the first lixes are out (they spawn at phyu 60).
+    clickAt(iota(1, n).array, 290, t);
+    clickAt(iota(1, n).array, 294, t);
+}
+
+/*
+ * Seat 1 behaves like a precision touchpad (see hardware.mouse.applyRawWheel):
+ * Two-finger scrolling to the left in small steps must scroll, not zoom.
+ * A pinch must zoom in by one step. A double right click must reset the zoom.
+ */
+void scriptTouchpad(Game game, in int t)
+{
+    if (game._seats.len < 2) {
+        return;
+    }
+    const seat = game._seats[1];
+    immutable int mp = seat.mousePlayer;
+    static float zoomBefore;
+    static Point focusBefore;
+    if (t == 60) {
+        zoomBefore = seat.map.zoom;
+        focusBefore = seat.map.focus;
+        say("touchpad: seat 1 zoom %s, focus %s", zoomBefore, focusBefore);
+    }
+    if (t > 60 && t <= 72) {
+        hardware.mouse.injectSyntheticTouchpadWheel(mp, 0, -10, 0);
+    }
+    if (t == 75) {
+        say("CHECK touchpad two-finger scrolling: zoom %s -> %s, focus %s"
+            ~ " -> %s: %s", zoomBefore, seat.map.zoom, focusBefore,
+            seat.map.focus, seat.map.zoom == zoomBefore
+            && seat.map.focus.x < focusBefore.x ? "PASS" : "FAIL");
+    }
+    if (t == 78 || t == 79) {
+        hardware.mouse.injectSyntheticTouchpadWheel(mp, 0, 0, 120);
+    }
+    if (t == 82) {
+        say("CHECK touchpad pinch zooms in one step: zoom %s -> %s: %s",
+            zoomBefore, seat.map.zoom,
+            seat.map.zoom > zoomBefore ? "PASS" : "FAIL");
+    }
+    if (t == 85 || t == 89) _ins[mp].right = true;
+    if (t == 86 || t == 90) _ins[mp].right = false;
+    if (t == 95) {
+        say("CHECK double right click resets the zoom: %s -> %s: %s",
+            zoomBefore, seat.map.zoom,
+            seat.map.zoom == zoomBefore ? "PASS" : "FAIL");
+    }
+}
+
+// End scenario with #NUKE_NEEDS_ALL: Judge the frame of the last vote.
+void judgeLastVote(Game game)
+{
+    if (_lastVoteJudged || ! game.cs.tribes.playerTribes.all!(
+        tr => tr.hasVotedForNuke)
+    ) {
+        return;
+    }
+    _lastVoteJudged = true;
+    immutable int n = game._seats.len;
+    const plies = game.replay.allPlies.filter!(p => p.isNuke).array;
+    immutable lastVote = plies.length ? plies[$-1].when : Phyu(-1);
+    immutable allNuked = game.cs.tribes.playerTribes.all!(
+        tr => tr.hasNuked && tr.prefersGameToEndSince.front == lastVote);
+    say("CHECK all %d voted: %d nuke plies, last at phyu %d, every tribe"
+        ~ " nukes since then %s, exploders assigned %s, lix out %s: %s", n,
+        plies.length, lastVote, allNuked, game.cs.nukeIsAssigningExploders,
+        game.cs.tribes.playerTribes.map!(tr => tr.lixOut).array,
+        plies.length == n && allNuked && game.cs.nukeIsAssigningExploders
+        ? "PASS" : "FAIL");
+    _screenshotLabel = "2-all-voted";
+}
+
+/*
+ * Carry scenario, see doc/cmdargs.txt. Game 1: no input, the level should
+ * let some lix of some players reach the goal. The outcome screen
+ * (mainloop.flowtest) chooses Next level. Game 2: check the start counts.
+ */
+void scriptCarry(Game game, in int gameNr, in int t)
+{
+    if (t != 1) {
+        return;
+    }
+    say("carry game %d: level `%s', #INITIAL %d, #CARRY_OVER_MAX %d,"
+        ~ " #SPAWN_IN_TURNS %d", gameNr, game.level.name,
+        game.level.initial, game.level.carryOverMax,
+        game.level.spawnInTurns);
+    foreach (tr; game.cs.tribes.playerTribes) {
+        immutable int saved = _savedInGame.get(tr.style, 0);
+        immutable int want = gameNr == 1 || game.level.carryOverMax <= 0
+            ? game.level.initial
+            : max(game.level.initial, min(game.level.initial + saved,
+                game.level.carryOverMax));
+        say("CHECK carry game %d: %s starts with %d lix in the hatch"
+            ~ " (saved before %d, expected %d): %s", gameNr, tr.style,
+            tr.lixInHatch, gameNr == 1 ? 0 : saved, want,
+            tr.lixInHatch == want ? "PASS" : "FAIL");
+    }
+}
+
+/*
+ * Levels converted from the original two-player Lemmings: Each exit has a
+ * flag (a decoration gadget orig/.../deco_02.W for the green flag, another
+ * decoration for the blue flag) at (+32, -16 ... -56) of the goal. The
+ * green team should own the goal at the green flag, the blue team the other.
+ * Other levels have no deco_02.W and we only log their hatches and goals.
+ */
+void logGoalsHatchesAndFlags(Game game)
+{
+    foreach (int i, h; game.cs.hatches.enumerate!int) {
+        say("hatch %d at %s, owners %s, spawns facing %s", i, h.loc,
+            game.cs.tribes.playerTribes.filter!(tr => h.hasOwner(tr.style))
+                .map!(tr => tr.style).array,
+            h.spawnFacingLeft ? "left" : "right");
+    }
+    foreach (int i, g; game.cs.goals.enumerate!int) {
+        const owners = game.cs.tribes.playerTribes
+            .filter!(tr => g.hasOwner(tr.style)).map!(tr => tr.style).array;
+        string flag = "none";
+        int best = 120;
+        foreach (w; game.cs.waters) {
+            immutable d = abs(w.loc.x - g.loc.x - 32)
+                + abs(w.loc.y - g.loc.y + 36);
+            if (d < best && w.tile.name.canFind("/deco_")) {
+                best = d;
+                flag = w.tile.name;
+            }
+        }
+        say("goal %d at %s, owners %s, nearest flag decoration %s", i, g.loc,
+            owners, flag);
+        if (! game.cs.waters.any!(w => w.tile.name.endsWith("/deco_02.W"))) {
+            continue;
+        }
+        immutable Style want = flag.endsWith("/deco_02.W")
+            ? Style.green : Style.blue;
+        say("CHECK goal %d at the %s flag belongs to %s: %s", i,
+            want == Style.green ? "green" : "blue", owners,
+            owners == [want] ? "PASS" : "FAIL");
+    }
+}
+
+void logAllSpawns(Game game)
+{
+    foreach (tr; game.cs.tribes.playerTribes) {
+        foreach (int id; _allSpawnsLogged.get(tr.style, 0) .. tr.lixlen) {
+            say("lix %s #%d spawned at phyu %d", tr.style, id,
+                id + 1 == tr.lixlen ? tr.previousSpawn.front
+                : game.nurse.now);
+        }
+        _allSpawnsLogged[tr.style] = tr.lixlen;
     }
 }
 

@@ -18,7 +18,7 @@ public import basics.cmdargs; // Runmode;
 public import game.core.view;
 
 import core.time;
-import std.algorithm : all, min;
+import std.algorithm : all, any, min;
 import std.conv; // float to int in prepare nurse
 import std.exception;
 import std.format;
@@ -112,6 +112,7 @@ package:
 private:
     Phyu _setLastPhyuToNowLastCalled = Phyu(-1);
     bool _wantSplitScreen; // decided before the replay exists, see view()
+    int[Style] _startLix; // local battle carry-over, see ArgsToCreateGame
 
 public:
     enum ticksNormalSpeed = ticksPerSecond / phyusPerSecondAtNormalSpeed;
@@ -126,6 +127,7 @@ public:
     }
     do {
         level = args.level;
+        _startLix = args.startLix.dup;
         _replayWasRecentlyLoadedFromDisk = ! args.loadedReplay.empty;
         // Watching a loaded replay stays solotestBattle: Nobody can play.
         _wantSplitScreen = args.loadedReplay.empty
@@ -368,6 +370,10 @@ package:
             }
             pan.show(nurse.now, localTribe, level.ploder,
                 cs.isOvertimeRunning, cs.overtimeRemainingInPhyus);
+            if (cs.nukeNeedsAll) {
+                pan.nukeOthersVoted = ! localTribe.hasVotedForNuke
+                    && cs.tribes.playerTribes.any!(tr => tr.hasVotedForNuke);
+            }
             foreach (sc; nurse.scores) {
                 pan.update(sc);
             }
@@ -417,8 +423,14 @@ private:
                 // Split screen: Tell the local players apart on the board.
                 p.name = _wantSplitScreen
                     ? localBattlePlayerName(i) : opt.userName;
-                p.style = numPl > 1 && i < playtestStyles.len
-                    ? playtestStyles[i] : Style.garden;
+                p.style = numPl <= 1 ? Style.garden
+                    : _wantSplitScreen && i < localBattleStyles.len
+                    ? localBattleStyles[i]
+                    : i < playtestStyles.len ? playtestStyles[i] : Style.garden;
+                if (auto wanted = p.style in _startLix) {
+                    p.handicap.initialLix
+                        = initialLixHandicap(level.initial, *wanted);
+                }
                 rp.addPlayer(PlNr(i), p);
             }
         }

@@ -50,6 +50,26 @@ public:
     int overtimeSeconds;
     int spawnint;
 
+    /* spawnInTurns: Optional, false by default. In multiplayer, the tribes
+     * take turns spawning: one lix per spawnint in total, not one per tribe.
+     * See physics.tribe.tribeToSpawnInTurns. Older Lix versions don't know
+     * the level file line #SPAWN_IN_TURNS and let all tribes spawn at once.
+     */
+    bool spawnInTurns;
+
+    /* nukeNeedsAll: Optional, false by default. In multiplayer, a nuke press
+     * is only a vote, and the nuke starts when every player has voted.
+     * See physics.tribe.voteForNuke. Older Lix versions ignore #NUKE_NEEDS_ALL.
+     */
+    bool nukeNeedsAll;
+
+    /* carryOverMax: Optional, 0 by default = no carry-over. If > 0, a local
+     * battle that continues to this level from the previous level gives each
+     * player (initial + lix that the player saved in the previous level),
+     * at most carryOverMax. See menu.localbat.carry. No effect on physics.
+     */
+    int carryOverMax;
+
     /* ploder: either Ac.exploder or Ac.imploder.
      * This is never written to the level file. Instead, 0 exploders or 0
      * imploders should always be written to file. If both are missing,
@@ -201,6 +221,9 @@ public:
             || ! this.topology.matches(rhs.topology)
             || this.bgColor != rhs.bgColor
             || this.spawnint != rhs.spawnint
+            || this.spawnInTurns != rhs.spawnInTurns
+            || this.nukeNeedsAll != rhs.nukeNeedsAll
+            || this.carryOverMax != rhs.carryOverMax
             || this.ploder != rhs.ploder
             || this.music != rhs.music
         ) {

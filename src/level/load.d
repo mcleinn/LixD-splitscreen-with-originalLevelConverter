@@ -114,6 +114,9 @@ private void load_from_vector(Level level, in IoLine[] lines) { with (level)
             ||   text1 == glo.levelRequired) md.parse(line);
         else if (text1 == glo.levelSpawnint) spawnint = nr1;
         else if (text1 == glo.levelRateLegacy) spawnint = 4 + (99 - nr1) / 2;
+        else if (text1 == glo.levelSpawnInTurns) spawnInTurns = nr1 > 0;
+        else if (text1 == glo.levelNukeNeedsAll) nukeNeedsAll = nr1 > 0;
+        else if (text1 == glo.levelCarryOverMax) carryOverMax = max(0, nr1);
         else if (text1 == glo.levelIntendedNumberOfPlayers)
                                    intendedNumberOfPlayers = nr1;
         else {

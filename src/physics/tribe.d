@@ -39,6 +39,7 @@ private:
     Optional!Phyu _recentScoring = none;
     Optional!Phyu _outOfLixSince = none;
     Optional!Phyu _nukePressedAt = none;
+    Optional!Phyu _nukeVotedAt = none; // only with #NUKE_NEEDS_ALL
 
 public:
     immutable RuleSet rules;
@@ -79,6 +80,7 @@ public:
         _firstScoring = rhs._firstScoring;
         _outOfLixSince = rhs._outOfLixSince;
         _nukePressedAt = rhs._nukePressedAt;
+        _nukeVotedAt = rhs._nukeVotedAt;
         rules = rhs.rules;
         skillsUsed = rhs.skillsUsed;
         nextHatch = rhs.nextHatch;
@@ -123,6 +125,8 @@ public:
             return Phyu(firstSpawnWithoutHandicap
                 + rules.handicap.delayInPhyus);
         }
+
+        Optional!Phyu previousSpawn() { return _previousSpawn; }
 
         Optional!Phyu phyuOfNextSpawn()
         {
@@ -258,8 +262,16 @@ public:
 
     void recordNukePressedAt(Phyu u) @nogc { _nukePressedAt = u; }
 
+    /*
+     * Levels with #NUKE_NEEDS_ALL: A nuke press is only a vote. It doesn't
+     * nuke, doesn't stop our assignments, and can't be withdrawn. GameModel
+     * calls recordNukePressedAt for every tribe when the last vote arrives.
+     */
+    void recordNukeVoteAt(Phyu u) @nogc { _nukeVotedAt = u; }
+
     const pure nothrow @safe @nogc {
         bool hasNuked() { return ! _nukePressedAt.empty; }
+        bool hasVotedForNuke() { return ! _nukeVotedAt.empty; }
         bool prefersGameToEnd() { return ! prefersGameToEndSince.empty; }
         bool triggersOvertime()
         {
@@ -293,6 +305,158 @@ public:
                 finishedRaceAt);
         }
     }
+}
+
+/*
+ * Spawning in turns, for levels with #SPAWN_IN_TURNS 1 (and only these):
+ * Only one lix spawns per spawn interval in total, not one per tribe.
+ * The tribes take turns in the order of (inTurnOrder). A tribe without lix
+ * left in its hatches, or whose handicap delays its first spawn beyond now,
+ * loses its turn to the next tribe in that order. The first lix spawns at
+ * Tribe.firstSpawnWithoutHandicap, like in levels without spawning in turns.
+ *
+ * Returns the tribe that should spawn a lix at (now), or null if nobody.
+ * We derive everything from the tribes' previous spawns; there is no extra
+ * state to keep in savestates.
+ */
+Tribe tribeToSpawnInTurns(Tribe[] inTurnOrder, in Phyu now)
+    pure nothrow @safe @nogc
+{
+    immutable int numTribes = inTurnOrder.len;
+    int latest = -1; // index of the tribe that spawned most recently
+    foreach (int i; 0 .. numTribes) {
+        const tribe = inTurnOrder[i];
+        if (! tribe.previousSpawn.empty && (latest < 0
+            || tribe.previousSpawn.front
+            > inTurnOrder[latest].previousSpawn.front)
+        ) {
+            latest = i;
+        }
+    }
+    immutable Phyu due = latest < 0 ? Tribe.firstSpawnWithoutHandicap
+        : Phyu(inTurnOrder[latest].previousSpawn.front
+            + inTurnOrder[latest].rules.spawnInterval);
+    if (now < due) {
+        return null;
+    }
+    foreach (int k; 0 .. numTribes) {
+        Tribe candidate = inTurnOrder[(latest + 1 + k) % numTribes];
+        if (candidate.lixInHatch > 0
+            && now >= candidate.firstSpawnIncludingHandicap
+        ) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+unittest {
+    // Two tribes share a hatch, 3 lix each, spawn interval 10.
+    Tribe[] makeTribes(int initialLix)
+    {
+        return [new Tribe(Tribe.RuleSet(Style.red, initialLix, 0, 10)),
+            new Tribe(Tribe.RuleSet(Style.blue, initialLix, 0, 10))];
+    }
+    // Play spawns from now = 1 to 200, the way GameModel would.
+    string spawnLog(Tribe[] trs)
+    {
+        import std.format;
+        string ret;
+        foreach (int u; 1 .. 200) {
+            Tribe tr = tribeToSpawnInTurns(trs, Phyu(u));
+            if (tr is null) {
+                continue;
+            }
+            tr.recordSpawnedFromHatch();
+            tr._previousSpawn = Phyu(u);
+            ret ~= format!"%s@%d "(tr.style, u);
+        }
+        return ret;
+    }
+    // Red goes first, then they alternate, one lix per interval in total.
+    assert (spawnLog(makeTribes(3))
+        == "red@60 blue@70 red@80 blue@90 red@100 blue@110 ");
+
+    // Blue runs out first: red continues alone at the full rate.
+    auto uneven = makeTribes(3);
+    uneven[1].stopSpawningAnyMoreLixBecauseWeAreNuking();
+    assert (spawnLog(uneven) == "red@60 red@70 red@80 ");
+
+    // The order of the array is the order of the turns, not the style.
+    auto blueFirst = makeTribes(2);
+    blueFirst = [blueFirst[1], blueFirst[0]];
+    assert (spawnLog(blueFirst) == "blue@60 red@70 blue@80 red@90 ");
+
+    // Three tribes take turns cyclically.
+    auto three = makeTribes(2)
+        ~ new Tribe(Tribe.RuleSet(Style.yellow, 2, 0, 10));
+    assert (spawnLog(three)
+        == "red@60 blue@70 yellow@80 red@90 blue@100 yellow@110 ");
+
+    // Without spawning in turns, each tribe has its own clock,
+    // and two tribes that share a hatch spawn at the same time.
+    auto own = makeTribes(2);
+    foreach (tr; own) {
+        assert (tr.phyuOfNextSpawn == some(Phyu(60)));
+    }
+}
+
+/*
+ * Nuke by vote, for battles in levels with #NUKE_NEEDS_ALL (and only these):
+ * Record (voter)'s vote at (now). If now every tribe in (allPlayerTribes)
+ * has voted, the nuke starts for all of them at (now), and we return true.
+ * Repeated votes change nothing; there is no way to withdraw a vote.
+ * Tribes that are out of lix must vote, too, as in the original Lemmings;
+ * but such a tribe prefers the game to end anyway, and if it has scored,
+ * it starts the overtime, after which the game ends without votes.
+ */
+bool voteForNuke(Tribe voter, Tribe[] allPlayerTribes, in Phyu now)
+in { assert (allPlayerTribes.canFind!(tr => tr is voter)); }
+do {
+    if (voter.hasVotedForNuke || voter.hasNuked) {
+        return false;
+    }
+    voter.recordNukeVoteAt(now);
+    if (! allPlayerTribes.all!(tr => tr.hasVotedForNuke)) {
+        return false;
+    }
+    foreach (tr; allPlayerTribes) {
+        tr.recordNukePressedAt(now);
+    }
+    return true;
+}
+
+unittest {
+    auto red = new Tribe(Tribe.RuleSet(Style.red, 2, 0, 10));
+    auto blue = new Tribe(Tribe.RuleSet(Style.blue, 2, 0, 10));
+    Tribe[] both = [red, blue];
+
+    // One vote: no nuke, red may still play, no overtime from the vote.
+    assert (! voteForNuke(red, both, Phyu(100)));
+    assert (red.hasVotedForNuke && ! red.hasNuked && ! blue.hasNuked);
+    assert (! red.prefersGameToEnd);
+    assert (! voteForNuke(red, both, Phyu(110))); // repeating changes nothing
+    assert (red._nukeVotedAt == some(Phyu(100)));
+
+    // The last vote nukes everybody at once.
+    assert (voteForNuke(blue, both, Phyu(120)));
+    assert (red.hasNuked && blue.hasNuked);
+    assert (red.prefersGameToEndSince == some(Phyu(120)));
+    assert (blue.prefersGameToEndSince == some(Phyu(120)));
+
+    // A tribe that is out of lix must vote, too; but if it has scored,
+    // it triggers the overtime on its own, as without the vote rule.
+    auto yellow = new Tribe(Tribe.RuleSet(Style.yellow, 1, 0, 10));
+    auto green = new Tribe(Tribe.RuleSet(Style.green, 1, 0, 10));
+    yellow.recordSpawnedFromHatch();
+    yellow.recordOutToLeaver(Phyu(200));
+    yellow.addSaved(Style.yellow, Phyu(200));
+    yellow.recordLeaverDone();
+    assert (yellow.outOfLix && yellow.triggersOvertime);
+    assert (! voteForNuke(green, [yellow, green], Phyu(210)));
+    assert (! green.hasNuked && ! yellow.hasNuked);
+    assert (voteForNuke(yellow, [yellow, green], Phyu(220)));
+    assert (green.hasNuked && yellow.hasNuked);
 }
 
 private:

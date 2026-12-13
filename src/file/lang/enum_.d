@@ -475,4 +475,10 @@ enum Lang {
     localBattleDraw,
     localBattlePlayAgain,
     localBattleEndGame,
+    localBattleNextLevel,
+    localBattleNextLevelName,
+    localBattleGamesWon,
+    localBattleStartsWith,
+    localBattleMatchOver,
+    localBattleCarryRule,
 }

@@ -17,6 +17,7 @@ private:
     bool _doubleclicked;
     typeof(timerTicks) _lastExecute;
     bool _overtimeRunning;
+    bool _othersVoted; // #NUKE_NEEDS_ALL: blink while others wait for us
     int _overtimeRemainingInPhyus;
 
     CutbitElement _icon; // Reimplement this part of BitmapButton to move it
@@ -56,6 +57,9 @@ public:
 
     bool doubleclicked() const { return _doubleclicked; }
 
+    // #NUKE_NEEDS_ALL: Other players have voted for the nuke, we haven't.
+    void othersVoted(in bool b) { _othersVoted = b; }
+
     void overtimeRunning(in bool ru)
     {
         if (ru == _overtimeRunning || ! _label)
@@ -85,7 +89,7 @@ protected:
     {
         super.calcSelf();
         _doubleclicked = false;
-        _icon.yf = on ? 1 : 0;
+        _icon.yf = on || _othersVoted && timerTicks / 20 % 2 == 0 ? 1 : 0;
         if (! on && execute) {
             auto now = timerTicks;
             _doubleclicked = (now - _lastExecute < ticksForDoubleClick);

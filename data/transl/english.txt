@@ -507,3 +507,9 @@ $localBattleWins %s wins!
 $localBattleDraw Draw!
 $localBattlePlayAgain Play again
 $localBattleEndGame End this game
+$localBattleNextLevel Next level
+$localBattleNextLevelName Next level: %s
+$localBattleGamesWon Games won in this match: %s
+$localBattleStartsWith %s starts with %d + %d saved = %d lix.
+$localBattleMatchOver Nobody saved a lix: The match is over.
+$localBattleCarryRule Match: Each player starts with %d lix, after "Next level" plus the lix saved in the previous level, at most %d.

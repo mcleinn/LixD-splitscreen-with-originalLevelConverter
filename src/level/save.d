@@ -69,6 +69,12 @@ do {
     if (l.intendedNumberOfPlayers <= 1)
         file.writeln(IoLine.Hash(glo.levelRequired, l.required));
     file.writeln(IoLine.Hash(glo.levelSpawnint, l.spawnint));
+    if (l.spawnInTurns)
+        file.writeln(IoLine.Hash(glo.levelSpawnInTurns, 1));
+    if (l.nukeNeedsAll)
+        file.writeln(IoLine.Hash(glo.levelNukeNeedsAll, 1));
+    if (l.carryOverMax > 0)
+        file.writeln(IoLine.Hash(glo.levelCarryOverMax, l.carryOverMax));
 
     file.writeln();
     foreach (Ac sk, const int nr; l.skills.byKeyValue)
@@ -120,6 +126,44 @@ unittest {
     a.music = "";
     assert (b != a);
     assert (roundTrip(a).music == "");
+
+    // Likewise #SPAWN_IN_TURNS. Without it, levels don't get the line.
+    import std.string : indexOf;
+    auto lines(Level l)
+    {
+        auto f = std.stdio.File.tmpfile();
+        saveToFile(l, f);
+        f.flush();
+        f.rewind();
+        return cast (string) f.byChunk(4096).join.idup;
+    }
+    assert (! a.spawnInTurns);
+    assert (lines(a).indexOf("SPAWN_IN_TURNS") < 0);
+    a.intendedNumberOfPlayers = 2;
+    a.spawnInTurns = true;
+    assert (lines(a).indexOf("#SPAWN_IN_TURNS 1") >= 0);
+    b = roundTrip(a);
+    assert (b.spawnInTurns);
+    assert (b == a);
+    b.spawnInTurns = false;
+    assert (b != a);
+    assert (! roundTrip(b).spawnInTurns);
+
+    // Likewise #NUKE_NEEDS_ALL and #CARRY_OVER_MAX.
+    assert (lines(a).indexOf("NUKE_NEEDS_ALL") < 0);
+    assert (lines(a).indexOf("CARRY_OVER_MAX") < 0);
+    a.nukeNeedsAll = true;
+    a.carryOverMax = 80;
+    assert (lines(a).indexOf("#NUKE_NEEDS_ALL 1") >= 0);
+    assert (lines(a).indexOf("#CARRY_OVER_MAX 80") >= 0);
+    b = roundTrip(a);
+    assert (b.nukeNeedsAll && b.carryOverMax == 80);
+    assert (b == a);
+    b.carryOverMax = 0;
+    assert (b != a);
+    b.carryOverMax = 80;
+    b.nukeNeedsAll = false;
+    assert (b != a);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

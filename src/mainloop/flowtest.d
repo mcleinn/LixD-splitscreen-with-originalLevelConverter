@@ -41,6 +41,10 @@ static import hardware.rawmouse; // to see that raw input is uninstalled
 
 void flowSelfTestBeforeInput(TopLevelScreen screen)
 {
+    if (splitScreenSelfTestScenario == "carry" && screen !is null) {
+        carrySelfTestBeforeInput(screen);
+        return;
+    }
     if (splitScreenSelfTestScenario != "flow" || screen is null) {
         return;
     }
@@ -82,6 +86,51 @@ void flowSelfTestBeforeInput(TopLevelScreen screen)
     }
     else if (auto s = cast(OptionsMenuScreen) screen) {
         scriptOptions(s);
+    }
+}
+
+/*
+ * --splitscreen-selftest=carry: Only the outcome screens are ours. After the
+ * first game, check what the outcome screen offers and click Next level.
+ * After the second game, log the screen and exit.
+ */
+void carrySelfTestBeforeInput(TopLevelScreen screen)
+{
+    if (screen !is _screen) {
+        _screen = screen;
+        _t = 0;
+    }
+    ++_t;
+    auto s = cast(LocalBattleOutcomeScreen) screen;
+    if (s is null) {
+        return;
+    }
+    if (_t == 1) {
+        ++_outcomeVisits;
+    }
+    if (_t == 3) {
+        foreach (res; s.outcome.results) {
+            say("carry outcome %d: rank %d, %s (%s), saved %s",
+                _outcomeVisits, res.rank, res.name, res.style,
+                res.saved.asText);
+        }
+        foreach (line; s.outcome.matchLines) {
+            say("carry outcome %d: `%s'", _outcomeVisits, line);
+        }
+        say("carry outcome %d: games played %d, won %s", _outcomeVisits,
+            s.match.gamesPlayed, s.match.gamesWon);
+    }
+    if (_outcomeVisits == 1) {
+        if (_t == 4) {
+            check(s.outcome.nextLevelButton.shown && s.nextLevel !is null,
+                "carry outcome 1 offers the next level `%s'",
+                s.nextLevel ? s.nextLevel.name : "none");
+            selfTestScreenshot("carry-1-outcome");
+        }
+        click(0, s.outcome.nextLevelButton, 10);
+    }
+    else if (_t == 4) {
+        selfTestScreenshot("carry-2-outcome");
     }
 }
 

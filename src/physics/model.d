@@ -139,6 +139,11 @@ private:
             _effect.addAssignment(_cs.age, i.toWhom, lixxie.foot, i.skill,
                 Sound.assignByReplay);
         }
+        else if (i.isNuke && _cs.nukeNeedsAll) {
+            if (voteForNuke(tribe, _cs.tribes.playerTribes.array, _cs.age)) {
+                _effect.addSound(_cs.age, i.toWhom, Sound.NUKE);
+            }
+        }
         else if (i.isNuke) {
             tribe.recordNukePressedAt(_cs.age);
             _effect.addSound(_cs.age, i.toWhom, Sound.NUKE);
@@ -157,6 +162,10 @@ private:
 
     void spawnLixxiesFromHatches()
     {
+        if (_cs.spawnTurns.length > 0) {
+            spawnLixxieInTurns();
+            return;
+        }
         foreach (tribe; _cs.tribes.allTribesEvenNeutral) {
             if (tribe.phyuOfNextSpawn() != _cs.age) {
                 continue;
@@ -167,6 +176,17 @@ private:
             auto ow = makeGypsyWagon(Name(tribe.style, tribe.lixlen));
             tribe.spawnLixxie(&ow);
         }
+    }
+
+    void spawnLixxieInTurns()
+    {
+        Tribe[] inTurnOrder = _cs.spawnTurns.map!(st => _cs.tribes[st]).array;
+        Tribe tribe = tribeToSpawnInTurns(inTurnOrder, _cs.age);
+        if (tribe is null) {
+            return;
+        }
+        auto ow = makeGypsyWagon(Name(tribe.style, tribe.lixlen));
+        tribe.spawnLixxie(&ow);
     }
 
     void updateNuke()

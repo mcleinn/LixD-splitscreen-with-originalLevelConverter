@@ -496,3 +496,9 @@ $localBattleWins %s gewinnt!
 $localBattleDraw Unentschieden!
 $localBattlePlayAgain Nochmal spielen
 $localBattleEndGame Spiel beenden
+$localBattleNextLevel Nächstes Level
+$localBattleNextLevelName Nächstes Level: %s
+$localBattleGamesWon Gewonnene Spiele in diesem Match: %s
+$localBattleStartsWith %s beginnt mit %d + %d gerettet = %d Lix.
+$localBattleMatchOver Niemand hat eine Lix gerettet: Das Match ist vorbei.
+$localBattleCarryRule Match: Jeder Spieler beginnt mit %d Lix, nach „Nächstes Level“ plus den im vorigen Level geretteten Lix, höchstens %d.

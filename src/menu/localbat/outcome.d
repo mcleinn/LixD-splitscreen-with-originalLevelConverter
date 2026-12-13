@@ -81,24 +81,27 @@ unittest {
 class LocalBattleOutcome : Window {
 private:
     LocalResult[] _results;
+    float _matchLinesY;
     Label _headline;
     Label[] _rankingLines;
     ScoreBoard _board;
-    Label _replayFile;
     TextButton _playAgain;
     TextButton _gotoBrowser;
+    TextButton _nextLevel; // hidden if there is no next level
+    Label[] _matchLines;
 
 public:
     enum ExitWith {
         notYet,
         playAgain,
         gotoBrowser,
+        nextLevel,
     }
 
-    // (replayFile) is "" if we didn't save the replay.
-    this(in Level level, in Replay justPlayed, in Score[] scores,
-        in string replayFile
-    ) {
+    // Like the network game, we don't show where we saved the replay.
+    // The local battle screen logs the path.
+    this(in Level level, in Replay justPlayed, in Score[] scores)
+    {
         super(new Geom(0, 0, gui.screenXlg, gui.screenYlg), level.name);
         _results = rankLocalBattle(scores,
             (Style st) => justPlayed.styleToNames(st));
@@ -136,10 +139,6 @@ public:
         }
         addChild(_board);
 
-        _replayFile = new Label(new Geom(0, 90, xlg - 40, 20, From.BOTTOM),
-            replayFile);
-        _replayFile.color = color.guiTextHotkeyInCorner;
-        addChild(_replayFile);
 
         _playAgain = new TextButton(new Geom(-160, 40, 300, 30,
             From.BOTTOM), Lang.localBattlePlayAgain.transl);
@@ -147,13 +146,39 @@ public:
         _gotoBrowser = new TextButton(new Geom(160, 40, 300, 30,
             From.BOTTOM), Lang.localBattleExitToBrowser.transl);
         _gotoBrowser.hotkey = opt.keyMenuExit.value;
-        addChildren(_playAgain, _gotoBrowser);
+        _nextLevel = new TextButton(new Geom(0, 80, 300, 30, From.BOTTOM),
+            Lang.localBattleNextLevel.transl);
+        _nextLevel.hotkey = opt.keyOutcomeNextLevel.value;
+        _nextLevel.hide();
+        addChildren(_playAgain, _gotoBrowser, _nextLevel);
+        _matchLinesY = 120 + _results.length * lineYlg + 100;
+    }
+
+    /*
+     * The local battle's match, see menu.localbat.match. Call once.
+     * (next) is null if there is no next level to offer.
+     * (lines) are the texts to show, each in the style's color, or
+     * Style.garden for neutral lines.
+     */
+    void showMatch(in string[] texts, in Style[] colors, in bool offerNext)
+    in { assert (texts.length == colors.length); }
+    do {
+        foreach (i, text; texts) {
+            auto line = new Label(new Geom(0, _matchLinesY + i * 20,
+                xlg - 40, 20, From.TOP), text);
+            line.color = colors[i] == Style.garden ? color.white
+                : getAlcol3DforStyle(colors[i]).textColor;
+            _matchLines ~= line;
+            addChild(line);
+        }
+        _nextLevel.shown = offerNext;
     }
 
     ExitWith exitWith() const pure nothrow @safe @nogc
     {
         return _playAgain.execute ? ExitWith.playAgain
             : _gotoBrowser.execute ? ExitWith.gotoBrowser
+            : _nextLevel.shown && _nextLevel.execute ? ExitWith.nextLevel
             : ExitWith.notYet;
     }
 
@@ -162,4 +187,6 @@ public:
     string headline() const { return _headline.text; }
     const(TextButton) playAgainButton() const { return _playAgain; }
     const(TextButton) gotoBrowserButton() const { return _gotoBrowser; }
+    const(TextButton) nextLevelButton() const { return _nextLevel; }
+    string[] matchLines() const { return _matchLines.map!(l => l.text).array; }
 }

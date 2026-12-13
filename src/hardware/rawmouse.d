@@ -34,6 +34,8 @@ struct RawMouseInput {
     int events; // WM_INPUT messages
     int dx, dy; // unaccelerated device counts
     int wheel; // in units of WHEEL_DELTA/120, > 0 means away from the user
+    int hwheel; // horizontal wheel, same units, > 0 means to the right
+    int ctrlWheel; // like wheel, but while Ctrl was down: touchpad pinch
     int[rawMouseButtons] presses;
     int[rawMouseButtons] releases;
     uint held; // bit b is set iff button b is down right now
@@ -426,8 +428,17 @@ void handleRawInput(HRAWINPUT hri) nothrow @nogc
             d.input.held &= ~(1u << b);
         }
     }
-    if (bf & RI_MOUSE_WHEEL)
-        d.input.wheel += cast(short) m.usButtonData;
+    // A precision touchpad sends two-finger scrolling as small wheel and
+    // horizontal-wheel steps, and a pinch as wheel steps with Ctrl down.
+    enum RI_MOUSE_HWHEEL_ = 0x0800; // not in every druntime
+    if (bf & RI_MOUSE_WHEEL) {
+        if (GetKeyState(VK_CONTROL) < 0)
+            d.input.ctrlWheel += cast(short) m.usButtonData;
+        else
+            d.input.wheel += cast(short) m.usButtonData;
+    }
+    if (bf & RI_MOUSE_HWHEEL_)
+        d.input.hwheel += cast(short) m.usButtonData;
 }
 
 Dev* findOrAddDev(HANDLE h) nothrow @nogc

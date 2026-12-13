@@ -18,6 +18,8 @@ import basics.alleg5 : al_draw_filled_rectangle, al_draw_bitmap_region,
                        al_get_current_transform, al_identity_transform,
                        al_translate_transform, al_use_transform,
                        al_get_clipping_rectangle, al_set_clipping_rectangle;
+import basics.alleg5 : timerTicks;
+static import basics.globals;
 import basics.help;
 import basics.topology;
 import opt = file.option.allopts;
@@ -34,6 +36,7 @@ class MapAndCamera {
 private:
     Point _scrollGrabbed;
     bool _isHoldScrolling;
+    long _lastRightClick = long.min / 2; // timerTicks, for double clicks
 
     Enumap!(CamSize, Camera) _cams;
     CamSize _chosenCam = CamSize.fullWidth;
@@ -220,8 +223,40 @@ void calcZoomAndScrolling()
     if (opt.keyZoomOut.wasTappedOrRepeated) {
         chosenCam.zoomOutKeepingTargetPointFixed(mouseOnTarget);
     }
+    calcZoomResetByDoubleRightClick();
     calcEdgeScrolling(chosenCam);
     calcHoldScrolling(chosenCam);
+    calcTouchpadScrolling(chosenCam);
+}
+
+/*
+ * Multi-mouse mode (local battle) only:
+ * A double click with the right mouse button (on a touchpad: two quick
+ * two-finger taps) resets the zoom to where the game started. Thus the
+ * pointing device alone suffices, while the keyboard belongs to player 1. A single right click and holding the right
+ * button to scroll work as before.
+ */
+private void calcZoomResetByDoubleRightClick()
+{
+    if (! hardware.mouse.multiMouse || ! hardware.mouse.mouseClickRight) {
+        return;
+    }
+    if (timerTicks - _lastRightClick <= basics.globals.ticksForDoubleClick) {
+        chosenCam.zoomResetKeepingTargetPointFixed(mouseOnTarget);
+        _lastRightClick = long.min / 2;
+        return;
+    }
+    _lastRightClick = timerTicks;
+}
+
+// Local battle with a touchpad: two-finger scrolling, see hardware.mouse.
+private void calcTouchpadScrolling(Camera cam)
+{
+    immutable Point px = hardware.mouse.mouseScrollWheel;
+    if (! scrollable || px == Point(0, 0)) {
+        return;
+    }
+    cam.focus = cam.focus + Point(roundInt(px.x / zoom), roundInt(px.y / zoom));
 }
 
 private int edgeScrollSpeedForCurrentZoom() const nothrow @safe @nogc

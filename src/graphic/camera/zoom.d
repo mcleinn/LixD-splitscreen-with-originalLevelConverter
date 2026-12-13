@@ -15,6 +15,7 @@ class Zoom {
 private:
     // The currently selected zoom is _allowed[_selected]: Call current().
     int _selected;
+    int _selectedAtStart; // for zoomReset()
 
     // Ordered list (smallest number first) of allowed zoom factors.
     // Smaller zooms make the world appear smaller, fitting more world
@@ -26,6 +27,7 @@ public:
     {
         populateAllowed(level, cameraLen, allowBlur);
         selectOneAllowed(level, cameraLen);
+        _selectedAtStart = _selected;
     }
 
     const pure nothrow @nogc @safe {
@@ -42,6 +44,11 @@ public:
 
     void zoomIn()  { if (zoomableIn) ++_selected; }
     void zoomOut() { if (zoomableOut) --_selected; }
+    void zoomReset() { _selected = _selectedAtStart; }
+    bool isAtStartZoom() const pure nothrow @nogc @safe
+    {
+        return _selected == _selectedAtStart;
+    }
 
 private:
     mixin template aAndB() {

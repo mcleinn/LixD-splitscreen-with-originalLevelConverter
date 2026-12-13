@@ -80,6 +80,11 @@ public:
         zoomKeepingTargetPointFixed(targetToFix, { _zoom.zoomOut(); });
     }
 
+    void zoomResetKeepingTargetPointFixed(in Point targetToFix)
+    {
+        zoomKeepingTargetPointFixed(targetToFix, { _zoom.zoomReset(); });
+    }
+
     void zoomOutToSeeEntireSource()
     {
         while (_zoom.zoomableOut

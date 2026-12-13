@@ -74,6 +74,7 @@ UserOption!bool soundEnabled;
 UserOption!bool musicEnabled;
 UserOption!int soundDecibels;
 UserOption!int musicDecibels;
+UserOption!bool musicAmigaStereo; // stereo matrix for tracker modules, see music.d
 UserOption!bool replayAutoSolutions;
 UserOption!bool replayAutoMulti;
 
@@ -261,6 +262,7 @@ do {
     musicEnabled = newOpt("musicEnabled", Lang.optionMusicEnabled, true);
     soundDecibels = newOpt("soundDecibels", Lang.optionSoundDecibels, 0);
     musicDecibels = newOpt("musicDecibels", Lang.optionMusicDecibels, -10);
+    musicAmigaStereo = newOpt("musicAmigaStereo", true);
     replayAutoSolutions = newOpt("replayAutoSaveSolutions", Lang.optionReplayAutoSolutions, true);
     replayAutoMulti = newOpt("replayAutoSaveMulti", Lang.optionReplayAutoMulti, true);
 

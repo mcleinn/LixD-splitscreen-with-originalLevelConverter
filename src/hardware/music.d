@@ -95,7 +95,7 @@ void probeLog()
         log("Music probe: on, speakers muted");
         if (_music) {
             al_detach_audio_stream(_music);
-            al_attach_audio_stream_to_mixer(_music, _probeMixer);
+            attachMusic();
         }
     }
     immutable frames = atomicLoad(_probeFrames);
@@ -104,10 +104,17 @@ void probeLog()
     }
     import std.math : sqrt;
     logf("Music probe: `%s', gain %d dB, %.2f s since start: peak %.4f,"
-        ~ " rms %.4f", _current ? _current.rootless : "(none)",
+        ~ " rms %.4f, L/R correlation %.2f%s",
+        _current ? _current.rootless : "(none)",
         _currentDbfs, atomicLoad(_probeTotal) * 1.0
         / al_get_mixer_frequency(_probeMixer), atomicLoad(_probePeak),
-        sqrt(atomicLoad(_probeSumSq) / (2.0 * frames)));
+        sqrt(atomicLoad(_probeSumSq) / (2.0 * frames)),
+        atomicLoad(_probeLR) / (sqrt(atomicLoad(_probeLL)
+            * atomicLoad(_probeRR)) + 1e-12),
+        _matrixOn ? ", Amiga stereo mix" : "");
+    atomicStore(_probeLL, 0.0);
+    atomicStore(_probeRR, 0.0);
+    atomicStore(_probeLR, 0.0);
     atomicStore(_probeFrames, 0L);
     atomicStore(_probePeak, 0.0);
     atomicStore(_probeSumSq, 0.0);
@@ -131,16 +138,26 @@ shared long _probeFrames; // frames measured since the last probeLog
 shared long _probeTotal; // frames measured since the music started
 shared double _probePeak = 0;
 shared double _probeSumSq = 0;
+shared double _probeLL = 0, _probeRR = 0, _probeLR = 0; // for L/R correlation
 
 extern (C) void probeCallback(void* buf, uint samples, void*) nothrow @nogc
 {
     const f = cast(float*) buf;
     double pk = atomicLoad(_probePeak), ss = 0;
+    double ll = 0, rr = 0, lr = 0;
     foreach (i; 0 .. 2 * samples) {
         immutable a = f[i] < 0 ? -f[i] : f[i];
         if (a > pk) pk = a;
         ss += f[i] * f[i];
     }
+    foreach (i; 0 .. samples) {
+        ll += f[2 * i] * f[2 * i];
+        rr += f[2 * i + 1] * f[2 * i + 1];
+        lr += f[2 * i] * f[2 * i + 1];
+    }
+    atomicOp!"+="(_probeLL, ll);
+    atomicOp!"+="(_probeRR, rr);
+    atomicOp!"+="(_probeLR, lr);
     atomicStore(_probePeak, pk);
     atomicOp!"+="(_probeSumSq, ss);
     atomicOp!"+="(_probeFrames, cast(long) samples);
@@ -238,9 +255,9 @@ void playFromBeginning(in Filename next)
         _current = next;
         al_set_audio_stream_playmode(_music,
             ALLEGRO_PLAYMODE.ALLEGRO_PLAYMODE_LOOP);
-        al_attach_audio_stream_to_mixer(_music, _probeMixer
-            ? _probeMixer : al_get_default_mixer());
-        logf("Music: playing `%s'.", next.rootless);
+        attachMusic();
+        logf("Music: playing `%s'%s.", next.rootless,
+            _matrixOn ? " with the Amiga stereo mix" : "");
         atomicStore(_probeTotal, 0L);
     }
     else {
@@ -250,6 +267,60 @@ void playFromBeginning(in Filename next)
     }
 }
 
+/*
+ * Amiga stereo mix for tracker modules (option musicAmigaStereo, default on).
+ * Paula pans voices hard left/right; recordings of Amiga music made with PC
+ * players (e.g., DeliPlayer) mix each side into the other, inverted:
+ * out = a * own side - b * other side, measured a = 0.62, b = 0.31 on 28
+ * recordings of the Lemmings soundtrack. Converted modules sound right only
+ * with that mix. We keep the ratio 2:1 and scale so that uncorrelated left and
+ * right keep their loudness: a^2 + b^2 = 1, times Allegro's own 1/sqrt(2) for
+ * a stereo stream in a stereo mixer, so the loudness stays as without the mix:
+ * a = 0.632, b = 0.316 (by coincidence the measured values). Recordings (.ogg,
+ * ...) already carry their mix and play untouched.
+ * Allegro 5.2.11, measured: a custom channel matrix ignores the stream gain,
+ * al_set_audio_stream_gain() afterwards replaces the custom matrix with the
+ * default one, and (re)attaching resets it. Therefore the gain goes into the
+ * matrix, and setMatrix() runs after every attach and every gain change.
+ */
+enum float amigaOwn = 0.6325f; // 2 / sqrt(10)
+enum float amigaOther = 0.3162f; // 1 / sqrt(10)
+bool _matrixOn; // the current stream got the Amiga stereo mix
+float _matrixGain = 1f; // music gain folded into the matrix
+
+extern (C) nothrow @nogc bool al_set_audio_stream_channel_matrix(
+    ALLEGRO_AUDIO_STREAM* stream, const(float)* matrix);
+
+bool isTrackerModule(in Filename fn)
+{
+    import std.uni : toLower;
+    return fn !is null && [".it", ".xm", ".s3m", ".mod"]
+        .canFind(fn.extension.toLower);
+}
+
+void attachMusic()
+{
+    al_attach_audio_stream_to_mixer(_music, _probeMixer
+        ? _probeMixer : al_get_default_mixer());
+    _matrixOn = false;
+    if (opt.musicAmigaStereo.value && isTrackerModule(_current)) {
+        _matrixOn = setMatrix();
+        if (! _matrixOn) {
+            log("Music: can't set the Amiga stereo mix, playing it hard-panned");
+            al_set_audio_stream_gain(_music, _matrixGain);
+        }
+    }
+}
+
+bool setMatrix()
+{
+    // Rows: output left, right. Columns: stream left, right. Symmetric.
+    immutable float own = amigaOwn * _matrixGain;
+    immutable float other = -amigaOther * _matrixGain;
+    float[4] matrix = [own, other, other, own];
+    return al_set_audio_stream_channel_matrix(_music, matrix.ptr);
+}
+
 void forceGain(in int wantedDbfs)
 {
     if (! _music) {
@@ -257,7 +328,10 @@ void forceGain(in int wantedDbfs)
     }
     assert (isAudioInitialized(), "we should land here only if we have"
         ~ " already called sound.tryInitialize before and it succeeded");
-    al_set_audio_stream_gain(_music, dbToGain(wantedDbfs));
+    _matrixGain = dbToGain(wantedDbfs);
+    if (! _matrixOn || ! setMatrix()) {
+        al_set_audio_stream_gain(_music, _matrixGain);
+    }
     _currentDbfs = wantedDbfs;
 }
 

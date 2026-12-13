@@ -83,6 +83,7 @@ public:
         mixin("const bool %s() { return _rb.%s(); }".format(field, field));
     }
     auto nuke() inout { return _rb.nuke; }
+    void nukeOthersVoted(in bool b) { nuke.othersVoted = b; }
     void setSpeedNormal() { _rb.setSpeedNormal(); }
     void pause(bool b) { _rb.pause = b; }
     void ourStyle(in Style st) { _rb.ourStyle = st; }
@@ -105,7 +106,7 @@ public:
             // Eye candy, to clarify that nobody can do anything more.
             _skillbar.setAllSkillsToZero();
         }
-        nuke.on = tr.hasNuked || multiNuking;
+        nuke.on = tr.hasNuked || multiNuking || tr.hasVotedForNuke;
         nuke.overtimeRunning = overtimeRunning;
         nuke.overtimeRemainingInPhyus = overtimeRemainingInPhyus;
         _rb.ourStyle = tr.style;

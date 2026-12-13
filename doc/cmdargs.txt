@@ -174,13 +174,31 @@ the level browser or from the command line, e.g.,
     lix --multimouse levels/network/2p/geoo/chasing.txt
 
 The screen splits into side-by-side views, one per mouse player, each with
-its own map view and its own skill panel. Player 1 controls the first team
-(red), player 2 the second team (blue). Each player scrolls, zooms, chooses
+its own map view and its own skill panel. Player 1 (left) controls the blue
+team, player 2 (right) the green team, as in the two-player mode of the
+original Lemmings; further players get red, yellow, purple, orange, black,
+grey. Green gets the first hatch and the first goal of the level. Each
+player scrolls, zooms, chooses
 skills, assigns to own lixes, and nukes independently. Rules are as in a
 network game: no pause, no speed change, no rewind. Teams beyond the
 number of mouse players have nobody to control them. The keyboard belongs
 to player 1: Keyboard hotkeys act on player 1's panel and view only.
 Esc asks whether to quit. Watching a loaded replay is not split.
+
+Scrolling and zooming per player, with the pointing device alone:
+
+    Move the pointer to an edge of your own part of the screen: scroll.
+        Holding the right button meanwhile scrolls 4 times as fast.
+    Hold the right button and move: scroll (hold-to-scroll). On a touchpad:
+        press the right-click zone, or press with two fingers, then move.
+    Mouse wheel: zoom in and out, one step per notch.
+    Touchpad (a precision touchpad, it arrives without device handle):
+        two-finger scrolling scrolls the map, horizontally and vertically;
+        pinching zooms, one step per two notches of travel.
+    Double click with the right button (touchpad: two quick two-finger
+        taps): back to the zoom at the start of the game.
+
+The keyboard's zoom and scroll keys act on player 1 only.
 
 While Lix is the active window, the system cursor stays hidden and
 confined to the Lix window. Use Alt+Tab to leave Lix.
@@ -206,7 +224,18 @@ to user/log.txt, and saves screenshots as export/splitselftest-*.png.
                                  click an opponent's lix, open and close
                                  the exit dialog
     --splitscreen-selftest=end   both players nuke at once, the game ends,
-                                 the outcome screen appears
+                                 the outcome screen appears. In a level
+                                 with #NUKE_NEEDS_ALL 1: player 1 votes
+                                 first (CHECK: nobody nukes), the others
+                                 vote after the first lixes spawned
+                                 (CHECK: everybody nukes from that phyu)
+    --splitscreen-selftest=carry two games without input: the given level,
+                                 then Next level on the outcome screen;
+                                 CHECKs the start lix of every player in
+                                 both games (#CARRY_OVER_MAX), logs every
+                                 spawn. For two levels in one directory
+                                 where some lixes reach the goal by
+                                 themselves
     --splitscreen-selftest=flow  without --multimouse and without a level:
                                  main menu, Local Battle, browser, claim
                                  screen with synthetic devices, two games,
@@ -220,6 +249,11 @@ to user/log.txt, and saves screenshots as export/splitselftest-*.png.
 
 Use a multiplayer level for the split screen; a singleplayer level tests
 the ordinary single view.
+
+In every scenario, the test logs the first two lixes of every player as
+"spawn:" lines, and a CHECK that the first lix of every player spawned as
+the level demands: all at the same phyu, or, with #SPAWN_IN_TURNS 1
+(doc/formats/level.txt), in turns, one lix per spawn interval.
 
 lix --music-probe
 -----------------
@@ -236,6 +270,15 @@ of the music (1.0 = full scale), e.g.
 Independent of this switch, Lix logs each music file that it starts
 ("Music: playing ...") and names the file if it can't play it.
 
+Amiga stereo mix for tracker modules: user/options.sdl key musicAmigaStereo,
+default true (no entry in the options menu). For music in .it, .xm, .s3m or
+.mod, each output side becomes 0.632 x own side - 0.316 x other side, the
+mix of PC recordings of Amiga music (measured 0.62 : 0.31 on recordings of the
+Lemmings soundtrack; same loudness as without the mix). Recordings (.ogg etc.)
+play untouched. With "musicAmigaStereo false", modules play hard-panned as
+before. The log line "Music: playing ..." says "with the Amiga stereo mix"
+when the mix is on.
+
 lix --mouse-log
 ---------------
 
@@ -246,6 +289,11 @@ system cursor, and, whenever something changed, the game's cursor next to the
 system cursor in window coordinates, whether Windows draws the system cursor,
 and whether Lix has trapped the mouse. Combine it with -w or --resol=...
 to examine how the two cursors relate in a window.
+
+In multi-mouse mode, it also logs each player's wheel input per tick: the
+raw wheel, horizontal wheel and Ctrl+wheel units of the device, whether Lix
+treats the device as a touchpad (null handle) or a wheel mouse, and the
+resulting zoom notches and scroll pixels.
 
 How the single mouse behaves in a window: While Lix traps the mouse, the
 system cursor is hidden. With the option "Fast movement untraps mouse"

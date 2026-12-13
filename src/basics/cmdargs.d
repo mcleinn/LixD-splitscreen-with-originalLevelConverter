@@ -238,7 +238,7 @@ private:
             splitScreenSelfTest = "play";
         }
         else if (arg.startsWith(split ~ "=")
-            && [ "play", "end", "flow" ].canFind(arg[split.length + 1 .. $])
+            && [ "play", "end", "flow", "carry" ].canFind(arg[split.length + 1 .. $])
         ) {
             splitScreenSelfTest = arg[split.length + 1 .. $];
         }

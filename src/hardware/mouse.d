@@ -42,6 +42,9 @@ nothrow @safe @nogc {
     int  mouseReleaseLeft()   { return _mbHist[1].wasReleased; }
     int  mouseReleaseRight()  { return _mbHist[2].wasReleased; }
     int  mouseWheelNotches()  { return _cur.wheelNotches; }
+    // Multi-mouse touchpads: two-finger scrolling, in screen pixels, this
+    // tick. (0, 0) for wheel mice, their wheel zooms via the wheel keys.
+    Point mouseScrollWheel()  { return _cur.scrollWheel; }
 
     bool hardwareMouseInsideWindow() { return _trapMouse; }
 
@@ -382,6 +385,94 @@ do { with (_players[player]) {
     }
 }}
 
+/*
+ * Wheel mice (and everything outside multi-mouse mode): The wheel zooms,
+ * 120 raw units per notch, as always. Ctrl doesn't matter.
+ *
+ * Touchpads (multi-mouse devices with the null handle, see rawmouse.d):
+ * Two-finger scrolling arrives as many small wheel/hwheel steps and scrolls
+ * the map. A pinch arrives as wheel steps with Ctrl down and zooms, but needs
+ * twice the travel per zoom step, and a change of direction drops the
+ * leftover, thus a pinch back undoes a pinch.
+ * Raw units: > 0 means wheel away from the user = look up, and hwheel to
+ * the right = look right. Thus scrolling moves the camera by -wheel, +hwheel.
+ */
+void applyRawWheel(ref MouseState p, in int wheel, in int hwheel,
+    in int ctrlWheel, in bool touchpad
+) {
+    enum wheelDelta = 120;
+    void zoomUnits(in int units, in int perNotch)
+    {
+        if (units == 0)
+            return;
+        if (p.wheelLeftover != 0 && (p.wheelLeftover > 0) != (units > 0))
+            p.wheelLeftover = 0;
+        p.wheelLeftover += units;
+        immutable notchesUp = p.wheelLeftover / perNotch;
+        p.wheelLeftover %= perNotch;
+        if (notchesUp != 0) {
+            p.wheelNotches -= notchesUp;
+            p.whHist[notchesUp > 0 ? 1 : 2].wasTapped = true;
+        }
+    }
+    if (! touchpad) {
+        // Unchanged from before: Raw wheel: 120 per notch, any Ctrl.
+        p.wheelLeftover += wheel + ctrlWheel;
+        immutable notchesUp = p.wheelLeftover / wheelDelta;
+        p.wheelLeftover %= wheelDelta;
+        if (notchesUp != 0) {
+            p.wheelNotches -= notchesUp;
+            p.whHist[notchesUp > 0 ? 1 : 2].wasTapped = true;
+        }
+        return;
+    }
+    zoomUnits(ctrlWheel, 2 * wheelDelta);
+    // One full notch of two-finger travel scrolls 60 screen pixels.
+    enum pixelsPerNotch = 60;
+    p.scrollLeftover += Point(hwheel, -wheel) * pixelsPerNotch;
+    immutable Point px = Point(p.scrollLeftover.x / wheelDelta,
+        p.scrollLeftover.y / wheelDelta);
+    p.scrollLeftover -= px * wheelDelta;
+    p.scrollWheel += px;
+}
+
+unittest {
+    MouseState m;
+    // A wheel mouse zooms by notches, Ctrl or not.
+    applyRawWheel(m, 120, 0, 0, false);
+    assert (m.wheelNotches == -1 && m.scrollWheel == Point(0, 0));
+    applyRawWheel(m, 0, 0, -240, false);
+    assert (m.wheelNotches == 1);
+
+    // A touchpad scrolls with two fingers and never zooms that way.
+    MouseState t;
+    foreach (i; 0 .. 12) {
+        applyRawWheel(t, 10, 0, 0, true); // 12 small steps = 1 notch
+    }
+    assert (t.wheelNotches == 0 && t.scrollWheel == Point(0, -60));
+    applyRawWheel(t, 0, -30, 0, true);
+    assert (t.scrollWheel == Point(-15, -60));
+
+    // A touchpad's pinch zooms by 240 units, and pinching back undoes it.
+    MouseState z;
+    applyRawWheel(z, 0, 0, 200, true);
+    assert (z.wheelNotches == 0);
+    applyRawWheel(z, 0, 0, 40, true);
+    assert (z.wheelNotches == -1); // zoom in once
+    applyRawWheel(z, 0, 0, 100, true);
+    applyRawWheel(z, 0, 0, -240, true); // the leftover 100 is dropped
+    assert (z.wheelNotches == 0);
+}
+
+// Self-test only. Call after calc(). Like a touchpad of (player) that sends
+// these raw wheel units, see applyRawWheel.
+void injectSyntheticTouchpadWheel(in int player, in int wheel,
+    in int hwheel, in int ctrlWheel)
+in { assert (_synthetic); }
+do {
+    applyRawWheel(_players[player], wheel, hwheel, ctrlWheel, true);
+}
+
 // Self-test only. Call after calc(). Turn the player's wheel, > 0 is down.
 void injectSyntheticWheel(in int player, in int notches)
 in { assert (_synthetic); }
@@ -467,6 +558,7 @@ void calc()
         foreach (ref hist; p.whHist) hist.resetTappedAndReleased;
         p.mickey = p.mickeyLeftover;
         p.wheelNotches = 0;
+        p.scrollWheel = Point(0, 0);
     }
 
     if (_synthetic) {
@@ -566,6 +658,8 @@ struct MouseState {
     int speedPercent = 100;
     int rawSlot = -1; // index into the raw device list, -1 = unassigned
     int wheelLeftover; // raw wheel units not yet worth a full notch
+    Point scrollWheel; // touchpad scrolling this tick, screen pixels
+    Point scrollLeftover; // raw units * scrollPixelsPerUnit not yet a pixel
     int secEvents, secDx, secDy, secClicks; // for the log
 }
 
@@ -826,14 +920,17 @@ void consumeRawMice()
         p.mickey += Point(r.dx, r.dy)
             * opt.mouseSpeed.value * p.speedPercent / 100;
 
-        // Raw wheel: 120 per notch, but touchpads send smaller steps.
-        enum wheelDelta = 120;
-        p.wheelLeftover += r.wheel;
-        immutable notchesUp = p.wheelLeftover / wheelDelta;
-        p.wheelLeftover %= wheelDelta;
-        if (notchesUp != 0) {
-            p.wheelNotches -= notchesUp;
-            p.whHist[notchesUp > 0 ? 1 : 2].wasTapped = true;
+        applyRawWheel(p, r.wheel, r.hwheel, r.ctrlWheel,
+            _rawNames[p.rawSlot].nullHandle);
+        if (_mouseLog && (r.wheel || r.hwheel || r.ctrlWheel)) {
+            logf("Mouse log: tick %d: player %d, device %d (%s): wheel %d,"
+                ~ " hwheel %d, ctrl-wheel %d -> %s, zoom notches %d,"
+                ~ " scroll %d/%d px, leftover %d", timerTicks,
+                &p - &_players[0] + 1, p.rawSlot, _rawNames[p.rawSlot].name,
+                r.wheel, r.hwheel, r.ctrlWheel,
+                _rawNames[p.rawSlot].nullHandle ? "touchpad" : "wheel mouse",
+                p.wheelNotches, p.scrollWheel.x, p.scrollWheel.y,
+                p.wheelLeftover);
         }
         // Counters, not states: Down and up within one tick is a click.
         // Raw button b is Allegro button b + 1. Ignore releases of presses

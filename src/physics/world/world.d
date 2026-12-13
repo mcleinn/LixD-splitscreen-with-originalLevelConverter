@@ -40,6 +40,8 @@ public:
 
     mixin(mkDecl('m', "Phyu", "age"));
     mixin(mkDecl('i', "int", "overtimeAtStartInPhyus"));
+    mixin(mkDecl('i', "Style[]", "spawnTurns"));
+    mixin(mkDecl('i', "bool", "nukeNeedsAll"));
 
     mixin(mkDecl('m', "Torbit", "land"));
     mixin(mkDecl('m', "Phymap", "lookup"));
@@ -158,6 +160,18 @@ private:
 struct ImmutableHalfOfWorld {
 public:
     int overtimeAtStartInPhyus;
+
+    /*
+     * Empty: Each tribe spawns on its own clock (normal levels).
+     * Nonempty (#SPAWN_IN_TURNS in a battle): The player tribes in the order
+     * in which they take turns spawning, see tribeToSpawnInTurns.
+     */
+    Style[] spawnTurns;
+
+    // #NUKE_NEEDS_ALL in a battle: A nuke press is a vote, and the nuke
+    // starts for everybody when every player has voted.
+    bool nukeNeedsAll;
+
     Hatch[] hatches;
     Goal[] goals;
     Water[] waters;

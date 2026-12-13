@@ -22,7 +22,7 @@ import file.language;
 import file.log;
 import opt = file.option.allopts;
 import file.option.useropt : LocalBattleMouse;
-import game.core.seat; // playtestStyles, localBattlePlayerName
+import game.core.seat; // localBattleStyles, localBattlePlayerName
 import graphic.internal;
 import gui;
 import hardware.mouse;
@@ -37,6 +37,7 @@ private:
     Label _readyPrompt;
     Label _limit;
     Label _speedHint;
+    Label _carryRule; // empty unless the level has #CARRY_OVER_MAX
     TextButton _start;
     TextButton _startOver;
     TextButton _back;
@@ -76,6 +77,10 @@ public:
         _limit.text = Lang.localBattleClaimTeams.translf(_maxPlayers);
         _speedHint = newDynamicLabel(y0 + rowsEnd + 20);
         _speedHint.text = Lang.localBattleSpeedHint.transl;
+        _carryRule = newDynamicLabel(y0 + rowsEnd + 40);
+        _carryRule.text = level.carryOverMax <= 0 ? ""
+            : Lang.localBattleCarryRule.translf(level.initial,
+                level.carryOverMax);
 
         immutable float butXlg = (_cxl - 40) / 3;
         immutable float butY = y0 + rowsEnd + 60;
@@ -88,7 +93,7 @@ public:
             From.TOP), Lang.localBattleStart.transl);
         _start.hotkey = opt.keyMenuOkay.value;
         addChildren(_levelName, _nextPrompt, _readyPrompt, _limit,
-            _speedHint, _startOver, _back, _start);
+            _speedHint, _carryRule, _startOver, _back, _start);
         foreach (row; _rows) {
             addChild(row);
         }
@@ -328,7 +333,7 @@ public:
         super(g);
         _name = new Label(new Geom(0, 0, 140, ylg, From.LEFT),
             localBattlePlayerName(player));
-        _name.color = getAlcol3DforStyle(playtestStyles[player]).textColor;
+        _name.color = getAlcol3DforStyle(localBattleStyles[player]).textColor;
         _device = new Label(new Geom(140, 0, xlg - 140 - 300, ylg,
             From.LEFT));
         _device.undrawBeforeDraw = true;

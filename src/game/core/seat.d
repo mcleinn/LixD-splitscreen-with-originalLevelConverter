@@ -34,11 +34,25 @@ class Seat {
 }
 
 /*
- * Teams for playtesting a multiplayer level alone, and for the local battle:
+ * Teams for playtesting a multiplayer level alone:
  * There, team (playtestStyles[i]) belongs to local player i.
  */
 enum playtestStyles = [
     Style.red, Style.blue, Style.yellow, Style.green,
+    Style.purple, Style.orange, Style.black, Style.grey ];
+
+/*
+ * Teams for the local battle: Local player i, who plays in the i-th view
+ * from the left, controls team (localBattleStyles[i]).
+ * The two-player mode of the original Lemmings has a blue player in the
+ * left half (mouse in port 1) and a green player in the right half (mouse
+ * in port 2), see the conversion notes. Green sorts before blue, thus green
+ * gets slot 0: the first hatch, the first goal, the first turn to spawn,
+ * which the converted levels give to the original's green player.
+ * More players get Lix's usual colors.
+ */
+enum localBattleStyles = [
+    Style.blue, Style.green, Style.red, Style.yellow,
     Style.purple, Style.orange, Style.black, Style.grey ];
 
 /*

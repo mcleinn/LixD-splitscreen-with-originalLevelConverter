@@ -135,6 +135,75 @@ Lix recognizes the following lines for general properties of levels.
         must pass until the next lix spawns from the hatches. The fastest
         is 1, the slowest is 96.
 
+    #SPAWN_IN_TURNS <0 XOR 1>
+
+        Optional, for multiplayer. If the line is missing, this defaults to 0:
+        Every player spawns one lix per #SPAWN_INTERVAL from their hatches,
+        and all players spawn at the same time.
+
+        1: The players take turns spawning. Only one lix spawns per
+        #SPAWN_INTERVAL in total. The player who owns the first hatch and
+        the first goal spawns the first lix, at the usual time, then the
+        player with the next hatch/goal, and so on, and then the first
+        player again. A player who has no lix left in the hatch, or whose
+        handicap delays the start, loses the turn to the next player; there
+        is no gap in the rhythm. While all n players have lix left, each
+        player gets a lix every n * #SPAWN_INTERVAL frames.
+        Example: #SPAWN_IN_TURNS 1
+
+        This is how the two-player mode of the original Lemmings releases
+        lemmings. Then players who share a hatch don't get one lix of each
+        color at the same time on the same spot.
+
+        Has no effect in singleplayer. Lix versions before #SPAWN_IN_TURNS
+        don't know the line: they read it like an unassignable skill
+        (see #<skill> below, the editor would save it as #NOTHING 1) and let
+        all players spawn at the same time. Such Lix versions don't replay
+        such levels correctly, and they can't play them in a network game
+        together with newer Lix versions: Each client would compute
+        different physics, and nothing reports the mismatch.
+
+    #NUKE_NEEDS_ALL <0 XOR 1>
+
+        Optional, for multiplayer. If the line is missing, this defaults to 0:
+        A player who nukes stops assigning; once that player has saved a
+        lix, the nuke starts the overtime, and the game ends after the
+        overtime, as usual.
+
+        1: A nuke press is only a vote. It doesn't nuke anybody, doesn't stop
+        the player from assigning, doesn't start the overtime, and can't be
+        withdrawn. When the last player votes, the nuke starts for everybody
+        at once, in that very frame. Every player must vote, even players
+        whose lix are all gone. The overtime still starts as usual when a
+        player who has saved lix runs out of lix, and ends the game without
+        votes. In a local battle, your nuke button stays lit after your vote,
+        and it blinks while other players have voted and wait for you.
+        Example: #NUKE_NEEDS_ALL 1
+
+        This is the nuke of the original Lemmings in two-player mode.
+        Has no effect in singleplayer. Lix versions before #NUKE_NEEDS_ALL
+        read it like an unassignable skill and nuke as usual; replays and
+        network games then differ as described under #SPAWN_IN_TURNS.
+
+    #CARRY_OVER_MAX <number>
+
+        Optional, for local battles. If the line is missing or the number is
+        0, nothing carries over. Otherwise: When the players continue a local
+        battle to this level with "Next level" on the result screen, each
+        player starts with #INITIAL plus the lix that this player saved in
+        the previous level, at most <number>. Only the previous level counts.
+        "Play again" and choosing a level in the browser start a new match:
+        everybody starts with #INITIAL.
+        Example: #INITIAL 40 and #CARRY_OVER_MAX 80 is the rule of the
+        original Lemmings' two-player matches.
+
+        The game writes the start count of each player into the replay as
+        that player's lix handicap (the replay's LixInHatch line), thus the
+        replay replays correctly even in Lix versions without this line.
+        Counts that the handicap can't express (more than 127 lix) don't
+        carry over. Network games ignore this line: Everybody starts with
+        #INITIAL.
+
     #<skill> <amount>
 
         Gives (the/each) player the given amount of the given skill.

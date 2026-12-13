@@ -42,7 +42,7 @@ do {
 
     (&ret).preparePlayers(cfg);
     (&ret).prepareGadgets(cfg.level);
-    (&ret).assignTribesToGoals(cfg.permu);
+    (&ret).assignTribesToGoals(cfg.permu, cfg.level.spawnInTurns);
     foreach (g; ret.allConstGadgets) {
         g.drawLookup(ret.lookup);
     }
@@ -50,6 +50,7 @@ do {
 
     ret.immutableHalf.overtimeAtStartInPhyus = ret.isBattle
         ? cfg.level.overtimeSeconds * phyusPerSecondAtNormalSpeed : 0;
+    ret.immutableHalf.nukeNeedsAll = ret.isBattle && cfg.level.nukeNeedsAll;
 
     return ret;
 }
@@ -99,7 +100,7 @@ void prepareGadgets(World state, in Level level)
     instantiateGadgetsFromArray(state.catapults, GadType.catapult);
 }
 
-void assignTribesToGoals(World state, in Permu permu)
+void assignTribesToGoals(World state, in Permu permu, in bool spawnInTurns)
 in {
     import std.format;
     assert (state.hatches.len, "we'll do modulo on the hatches, 0 is bad");
@@ -135,5 +136,15 @@ do { with (state)
             continue;
         for (int j = slot % goals.len; j < goals.len; j += numTribes)
             state.immutableHalf.goals[j].addOwner(style);
+    }
+    // With #SPAWN_IN_TURNS, the tribes take turns in the order of their
+    // slots: Slot 0, who owns the first hatch and the first goal, starts.
+    if (spawnInTurns && numTribes > 1) {
+        auto turns = new Style[numTribes];
+        foreach (size_t i, style; stylesInPlay) {
+            immutable int slot = permu[i.to!int];
+            turns[slot] = style;
+        }
+        state.immutableHalf.spawnTurns = turns;
     }
 }}
